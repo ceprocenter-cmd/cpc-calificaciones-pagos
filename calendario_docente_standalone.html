@@ -281,9 +281,10 @@
         <h2>Lista de Facilitadores</h2>
         <p class="hint">El link de cada uno, listo para copiar y mandar por WhatsApp — así no hay riesgo de escribir mal el nombre.</p>
         <select id="facil_anio" style="display:none;"></select>
+        <div id="facil_total" style="font-size:14px;margin-bottom:10px;"></div>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Docente</th><th class="num">Sesiones Vigentes</th><th></th></tr></thead>
+            <thead><tr><th class="num">#</th><th>Docente</th><th class="num">Sesiones Vigentes</th><th></th></tr></thead>
             <tbody id="tabla_facilitadores"></tbody>
           </table>
         </div>
@@ -1440,24 +1441,82 @@ document.getElementById('facil_anio').addEventListener('change', ()=>{
   const docentes = [...new Set(CALENDARIO.map(c=>c.docente).filter(Boolean))].sort();
   renderTablaFacilitadores(docentes);
 });
+let FACIL_LISTA_ACTUAL = [];
 function renderTablaFacilitadores(docentes){
   const baseUrl = window.location.origin + window.location.pathname;
-  const anioFiltro = document.getElementById('facil_anio').value;
-  document.getElementById('tabla_facilitadores').innerHTML = docentes.map(d=>{
-    // Solo sesiones vigentes: en curso hoy o futuras (fecha fin >= hoy). Las ya pasadas no cuentan.
-    const hoyValorFacil = fechaValor(new Date().toLocaleDateString('en-CA'));
+  FACIL_LISTA_ACTUAL = docentes.slice();
+  const totalEl = document.getElementById('facil_total');
+  if(totalEl) totalEl.innerHTML = `Total: <b>${docentes.length}</b> tutor${docentes.length!==1?'es':''}`;
+  // Solo sesiones vigentes: en curso hoy o futuras (fecha fin >= hoy). Las ya pasadas no cuentan.
+  const hoyValorFacil = fechaValor(new Date().toLocaleDateString('en-CA'));
+  document.getElementById('tabla_facilitadores').innerHTML = docentes.map((d,i)=>{
     const sesiones = CALENDARIO.filter(c=>c.docente===d && c.esFeriado!=='Sí' && fechaValor(c.fechaFin||c.fechaInicio) >= hoyValorFacil).length;
     const link = `${baseUrl}?tutor=${encodeURIComponent(d)}`;
     return `<tr>
+      <td class="num" style="color:var(--text-dim);font-weight:700;width:40px;">${i+1}</td>
       <td>${d}</td>
       <td class="num">${sesiones}</td>
-      <td>
+      <td style="white-space:nowrap;">
         <button class="btn btn-ghost btn-sm" onclick="copiarLinkTutor('${link.replace(/'/g,"\\'")}')">📋 Copiar Link</button>
         <a href="${link}" target="_blank" class="btn btn-ghost btn-sm">Ver</a>
+        <button class="btn btn-ghost btn-sm" onclick="renombrarTutor(${i})">✏️ Editar Nombre</button>
+        <button class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="eliminarTutor(${i})">Eliminar</button>
       </td>
     </tr>`;
-  }).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--text-dim);">Todavía no hay docentes registrados en el calendario.</td></tr>';
+  }).join('') || '<tr><td colspan="4" style="text-align:center;color:var(--text-dim);">Todavía no hay docentes registrados en el calendario.</td></tr>';
 }
+// Cambia el nombre del tutor en TODAS sus sesiones del calendario (pasadas y futuras).
+// Si el nombre nuevo ya existe, las sesiones se unen bajo ese tutor.
+window.renombrarTutor = async function(i){
+  const actual = FACIL_LISTA_ACTUAL[i];
+  if(!actual) return;
+  const nuevo = (prompt(`Nuevo nombre para "${actual}":`, actual) || '').trim();
+  if(!nuevo || nuevo===actual) return;
+  const filas = CALENDARIO.filter(c=>c.docente===actual);
+  const yaExiste = CALENDARIO.some(c=>c.docente===nuevo);
+  const aviso = yaExiste
+    ? `"${nuevo}" ya existe en el calendario. Las ${filas.length} sesión(es) de "${actual}" pasarán a "${nuevo}" y quedará un solo tutor. ¿Continuar?`
+    : `Se cambiará el nombre en ${filas.length} sesión(es) de "${actual}" a "${nuevo}". El link anterior de este tutor dejará de funcionar; tendrás que enviarle el nuevo. ¿Continuar?`;
+  if(!confirm(aviso)) return;
+  showToast(`Actualizando ${filas.length} sesión(es)...`);
+  try{
+    for(const f of filas){ await apiPost('CalendarioDocente','update',{id:f.id, data:{docente:nuevo}}); }
+    const sel = document.getElementById('tutor_sel');
+    const estabaSeleccionado = sel.value===actual;
+    await refrescarCalendario();
+    renderAll();
+    if(estabaSeleccionado){ sel.value = nuevo; renderGestionTutor(); }
+    showToast(`Listo — "${actual}" ahora es "${nuevo}".`);
+  }catch(e){ showToast('Error: '+e.message); await refrescarCalendario(); renderAll(); }
+};
+// Quita al tutor de todas sus sesiones. Si en esa sesión hay otro docente, se borra solo su fila;
+// si era el único, la sesión se conserva (capacitación, tema, fechas) pero queda sin docente para reasignarla.
+window.eliminarTutor = async function(i){
+  const nombre = FACIL_LISTA_ACTUAL[i];
+  if(!nombre) return;
+  const filas = CALENDARIO.filter(c=>c.docente===nombre && c.esFeriado!=='Sí');
+  const pagadas = filas.filter(esHonorarioPagado).length;
+  let aviso = `¿Eliminar a "${nombre}" del calendario?\n\nSe le quitará de sus ${filas.length} sesión(es). Las sesiones donde era el único docente se conservan, pero quedan sin docente para que asignes a otro.`;
+  if(pagadas>0) aviso += `\n\nOjo: ${pagadas} de esas sesiones tienen el honorario marcado como Pagado; ese registro se perderá.`;
+  aviso += '\n\nEsto no se puede deshacer.';
+  if(!confirm(aviso)) return;
+  showToast(`Quitando a ${nombre} de ${filas.length} sesión(es)...`);
+  try{
+    for(const f of filas){
+      const otros = buscarDocentesDeSesion(f).filter(s=>s.id!==f.id && s.docente && s.docente!==nombre);
+      if(otros.length>0){
+        await apiPost('CalendarioDocente','delete',{id:f.id});
+      }else{
+        await apiPost('CalendarioDocente','update',{id:f.id, data:{docente:'', honorario:''}});
+      }
+    }
+    const sel = document.getElementById('tutor_sel');
+    if(sel.value===nombre) sel.value = '';
+    await refrescarCalendario();
+    renderAll();
+    showToast(`"${nombre}" fue eliminado del calendario.`);
+  }catch(e){ showToast('Error: '+e.message); await refrescarCalendario(); renderAll(); }
+};
 window.copiarLinkTutor = function(link){
   navigator.clipboard.writeText(link).then(()=>{
     showToast('Link copiado — ya lo puedes pegar en WhatsApp.');
