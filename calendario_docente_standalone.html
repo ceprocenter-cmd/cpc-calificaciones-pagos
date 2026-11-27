@@ -280,10 +280,10 @@
       <div class="panel">
         <h2>Lista de Facilitadores</h2>
         <p class="hint">El link de cada uno, listo para copiar y mandar por WhatsApp — así no hay riesgo de escribir mal el nombre.</p>
-        <div class="field" style="max-width:200px;margin-bottom:16px;"><label>Ver Sesiones del Año</label><select id="facil_anio"></select></div>
+        <select id="facil_anio" style="display:none;"></select>
         <div class="table-scroll">
           <table>
-            <thead><tr><th>Docente</th><th class="num">Sesiones</th><th></th></tr></thead>
+            <thead><tr><th>Docente</th><th class="num">Sesiones Vigentes</th><th></th></tr></thead>
             <tbody id="tabla_facilitadores"></tbody>
           </table>
         </div>
@@ -1444,7 +1444,9 @@ function renderTablaFacilitadores(docentes){
   const baseUrl = window.location.origin + window.location.pathname;
   const anioFiltro = document.getElementById('facil_anio').value;
   document.getElementById('tabla_facilitadores').innerHTML = docentes.map(d=>{
-    const sesiones = CALENDARIO.filter(c=>c.docente===d && c.esFeriado!=='Sí' && (!anioFiltro || (c.fechaInicio && c.fechaInicio.slice(0,4)===anioFiltro))).length;
+    // Solo sesiones vigentes: en curso hoy o futuras (fecha fin >= hoy). Las ya pasadas no cuentan.
+    const hoyValorFacil = fechaValor(new Date().toLocaleDateString('en-CA'));
+    const sesiones = CALENDARIO.filter(c=>c.docente===d && c.esFeriado!=='Sí' && fechaValor(c.fechaFin||c.fechaInicio) >= hoyValorFacil).length;
     const link = `${baseUrl}?tutor=${encodeURIComponent(d)}`;
     return `<tr>
       <td>${d}</td>
