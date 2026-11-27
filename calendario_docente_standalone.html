@@ -510,6 +510,13 @@ function esHonorarioPagado(c){
 function esHonorarioNoAplica(c){
   return normalizarHonorario(c.honorario)==='no aplica';
 }
+// En el calendario del docente se oculta la sesión cuando ya pasó (fecha fin anterior a hoy)
+// y su honorario es "No Aplica": ya no hay nada que dictar ni que cobrar.
+function esPasadaYNoAplica(c){
+  if(!esHonorarioNoAplica(c)) return false;
+  const hoyStr = new Date().toLocaleDateString('en-CA'); // AAAA-MM-DD en hora local
+  return fechaValor(c.fechaFin || c.fechaInicio) < fechaValor(hoyStr);
+}
 function esHonorarioPendiente(c){
   return c.esFeriado!=='Sí' && !!c.docente && !esHonorarioPagado(c) && !esHonorarioNoAplica(c);
 }
@@ -1459,7 +1466,7 @@ window.copiarLinkTutor = function(link){
 document.getElementById('btn_ver_calendario_tutor').addEventListener('click', ()=>{
   const docente = document.getElementById('tutor_sel').value;
   if(!docente){ showToast('Selecciona un docente.'); return; }
-  const sesiones = CALENDARIO.filter(c=>c.docente===docente && c.esFeriado!=='Sí').sort((a,b)=>fechaValor(a.fechaInicio)-fechaValor(b.fechaInicio));
+  const sesiones = CALENDARIO.filter(c=>c.docente===docente && c.esFeriado!=='Sí' && !esPasadaYNoAplica(c)).sort((a,b)=>fechaValor(a.fechaInicio)-fechaValor(b.fechaInicio));
   if(sesiones.length===0){ showToast('Este docente no tiene sesiones registradas.'); return; }
   const feriados = CALENDARIO.filter(c=>c.esFeriado==='Sí');
   const primeraFecha = fechaValor(sesiones[0].fechaInicio);
@@ -1630,7 +1637,7 @@ function renderVistaTutor(nombreTutor){
     </div>
     <div class="toast" id="toast"></div>
   `;
-  const sesiones = CALENDARIO.filter(c=>c.docente===nombreTutor && c.esFeriado!=='Sí' && c.honorario!=='Pagado').sort((a,b)=>fechaValor(a.fechaInicio)-fechaValor(b.fechaInicio));
+  const sesiones = CALENDARIO.filter(c=>c.docente===nombreTutor && c.esFeriado!=='Sí' && c.honorario!=='Pagado' && !esPasadaYNoAplica(c)).sort((a,b)=>fechaValor(a.fechaInicio)-fechaValor(b.fechaInicio));
   const feriados = CALENDARIO.filter(c=>c.esFeriado==='Sí');
   if(sesiones.length===0){
     document.getElementById('vista_tutor_panel').innerHTML = '<p class="hint">Todavía no tienes sesiones pendientes registradas en el calendario. Consulta con Ceprocenter.</p>';
