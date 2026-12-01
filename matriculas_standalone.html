@@ -152,6 +152,24 @@
     body.printing-doc #modal_overlay .modal-box{max-height:none !important;overflow:visible !important;box-shadow:none !important;max-width:100% !important;}
     body.printing-doc #modal_overlay .modal-actions{display:none !important;}
   }
+  /* ---------- CONTEO DE VENTAS ---------- */
+  .cv-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+  .cv-chip{font-family:'Quicksand',sans-serif;font-weight:700;font-size:12.5px;padding:6px 12px;border-radius:20px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);cursor:pointer;}
+  .cv-chip:hover{border-color:var(--accent);}
+  .cv-chip.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .cv-aviso{display:none;margin-top:14px;padding:14px 16px;border-radius:10px;background:var(--warn-soft);border:1px solid var(--warn);font-size:13.5px;}
+  .cv-aviso b{color:var(--warn);}
+  .cv-curso{border:1px solid var(--line);border-radius:11px;margin-bottom:12px;overflow:hidden;}
+  .cv-curso-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 16px;background:var(--panel-2);cursor:pointer;}
+  .cv-curso-head h3{margin:0;font-size:15px;}
+  .cv-nums{display:flex;gap:8px;flex-wrap:wrap;}
+  .cv-num{font-family:'Quicksand',sans-serif;font-weight:700;font-size:12.5px;padding:4px 10px;border-radius:20px;background:#fff;border:1px solid var(--line);}
+  .cv-num.total{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .cv-num.falta{background:var(--warn-soft);color:var(--warn);border-color:var(--warn);}
+  .cv-curso-body{display:none;padding:6px 10px 12px;}
+  .cv-curso.abierto .cv-curso-body{display:block;}
+  .cv-obs{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent-dark);white-space:normal;}
+  .cv-extra{font-size:12.5px;color:var(--text-dim);padding:10px 10px 2px;white-space:normal;}
 </style>
 </head>
 <body>
@@ -176,11 +194,41 @@
     <div class="tabs">
       <button class="tab active" data-tab="cursos">Cursos</button>
       <button class="tab" data-tab="matricular">Matricular</button>
+      <button class="tab" data-tab="conteo">Conteo de Ventas</button>
       <button class="tab" data-tab="solicitudes">Solicitudes <span id="badge_solicitudes"></span></button>
       <button class="tab" data-tab="cobrar">Cuentas por Cobrar</button>
       <button class="tab" data-tab="nomina">Nómina Estudiantes</button>
       <button class="tab" data-tab="reporte">Reporte Mensual</button>
       <button class="tab" data-tab="exalumnos">Historial de Estudiantes</button>
+    </div>
+    <!-- CONTEO DE VENTAS -->
+    <div id="tab-conteo" style="display:none;">
+      <div class="panel">
+        <h2>Registrar Venta</h2>
+        <p class="hint">Registra al estudiante apenas confirmes su pago por WhatsApp, aunque todavía no llene el formulario. Esto es solo un conteo interno: no crea la matrícula ni el pago.</p>
+        <div class="grid cols3">
+          <div class="field"><label>Asesor</label><select id="cv_asesor"><option value="">Selecciona</option><option>Jose</option><option>Sara</option><option value="Directo">Otro / Directo</option></select></div>
+          <div class="field"><label>Curso</label><select id="cv_curso"></select></div>
+          <div class="field"><label>Nombre y apellido del estudiante</label><input id="cv_nombre" placeholder="Ej. María José Pérez" autocomplete="off"></div>
+        </div>
+        <div class="field" style="margin-top:4px;">
+          <label>Observación <span style="font-weight:400;text-transform:none;letter-spacing:0;">(opcional — toca una o varias, o escribe)</span></label>
+          <input id="cv_obs" placeholder="Ej. Monto acordado $80 mensual" autocomplete="off">
+          <div class="cv-chips" id="cv_chips"></div>
+        </div>
+        <div class="cv-aviso" id="cv_aviso"></div>
+        <div class="actions"><button class="btn btn-primary" id="btn_cv_guardar">Guardar Venta</button></div>
+      </div>
+      <div class="panel">
+        <h2>Ventas por Curso</h2>
+        <p class="hint">✅ ya llenó el formulario y está matriculado · 📝 llenó el formulario y espera revisión en Solicitudes · ⏳ todavía no llena el formulario. Toca un curso para ver los nombres.</p>
+        <div class="grid cols3" style="align-items:end;margin-bottom:14px;">
+          <div class="field"><label>Mostrar</label><select id="cv_filtro_curso"></select></div>
+          <div class="field"><label>Asesor</label><select id="cv_filtro_asesor"><option value="">Todos</option><option>Jose</option><option>Sara</option><option value="Directo">Otro / Directo</option></select></div>
+          <div class="field"><button class="btn btn-ghost btn-sm" id="btn_cv_refrescar" style="width:100%;">↻ Actualizar</button></div>
+        </div>
+        <div id="cv_lista"></div>
+      </div>
     </div>
     <!-- CURSOS -->
     <div id="tab-cursos">
@@ -908,6 +956,7 @@ async function loadAll(){
   SOLICITUDES = sol.filter(s=>s.estado==='Pendiente');
   EXALUMNOS = exal;
   unificarNombresCargados();
+  await cvCargar();
 }
 // Si en el Sheets un curso quedó escrito con un espacio de más, otra mayúscula o sin tilde
 // ("Diplomado de TDAH " vs "Diplomado de TDAH"), el estudiante no aparecía en su curso porque la
@@ -1102,6 +1151,7 @@ function renderAll(){
   renderSolicitudes(); renderCXC(); renderResumenGeneralDeudores(); renderReporteMensual(); renderBaseEstudiantes();
   renderDiagnosticoNomina();
   renderTablaNominaEstudiantes(); // para que la nómina muestre al instante lo editado con ✏️
+  renderConteo();
 }
 function renderTickerReporte(){
   const box = document.getElementById('ticker_reporte');
@@ -2229,7 +2279,7 @@ window.registrarPagoAdicional = function(curso, estudiante){
   document.getElementById('m_estudiante').dispatchEvent(new Event('input'));
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
   document.querySelector('.tab[data-tab="matricular"]').classList.add('active');
-  ['cursos','matricular','solicitudes','cobrar','nomina','reporte','exalumnos'].forEach(t=>{
+  ['cursos','matricular','conteo','solicitudes','cobrar','nomina','reporte','exalumnos'].forEach(t=>{
     document.getElementById('tab-'+t).style.display = (t==='matricular') ? 'block' : 'none';
   });
   showToast('Datos de ' + estudiante + ' cargados — solo agrega el nuevo pago y el comprobante.');
@@ -3400,18 +3450,303 @@ document.getElementById('btn_pf_generar').addEventListener('click', async ()=>{
 document.getElementById('pf_fecha').value = new Date().toISOString().slice(0,10);
 document.getElementById('pf_condiciones').value = pfGet(PF_COND_KEY);
 pfActualizarTotal();
+// ---------- CONTEO DE VENTAS ----------
+// El asesor registra el nombre apenas confirma el pago por WhatsApp. Se guarda en la hoja "ConteoVentas".
+// Cada venta se compara por nombre con Matriculas (✅) y con Solicitudes pendientes (📝); si no aparece, ⏳.
+let CONTEO_VENTAS = [];
+const CV_CHIPS = ['Inscripción gratis', '2x1', 'Monto acordado', 'Descuento', 'Pago completo', 'Abono'];
+const CV_CHIPS_CON_VALOR = {'Monto acordado':'¿Cuál es el monto acordado? (ej. 80 o "$80 mensual")', 'Descuento':'¿De cuánto es el descuento? (ej. 20 o "10%")', 'Abono':'¿Cuánto abonó?'};
+const CV_IGNORAR = ['de','del','la','las','los','y','e','da','do','dos','van','von','lic','licda','licdo','dr','dra','msc','mgs','psic','ps','abg','ing','prof','sr','sra'];
+let _cvAbiertos = {};
+async function cvApi(action, extra){
+  const res = await fetch(API_URL, {
+    method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body: JSON.stringify({action, clave: CLAVE_ADMIN, ...(extra||{})})
+  });
+  const json = await res.json();
+  if(json.error) throw new Error(json.error);
+  return json;
+}
+function cvCursoConfigurado(c){ return (MODULOS.find(m=>claveCurso(m.curso)===claveCurso(c))||{}).curso || String(c||'').trim(); }
+async function cvCargar(){
+  if(!API_URL){ CONTEO_VENTAS = []; return; }
+  try{
+    const r = await cvApi('listarConteoVentas');
+    CONTEO_VENTAS = (r.ventas||[]).map(v=>({...v, curso: cvCursoConfigurado(v.curso)}));
+  }catch(e){ CONTEO_VENTAS = []; console.warn('Conteo de ventas:', e.message); }
+}
+// Vuelve a leer el conteo y también Matriculas/Solicitudes, para que los estados ✅ 📝 ⏳ estén al día.
+window.cvRefrescar = async function(avisar){
+  if(!API_URL) return;
+  await Promise.all([cvCargar(), refrescarHojas(['Matriculas','Solicitudes'])]);
+  renderConteo();
+  if(avisar) showToast('Conteo actualizado.');
+};
+function cvTokens(s){
+  return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .replace(/[^a-z0-9]+/g,' ').trim().split(' ').filter(t=>t && !CV_IGNORAR.includes(t)).sort();
+}
+// Igual que en el servidor: tolera un error de tipeo en palabras de 5+ letras ("gonzales" = "gonzalez").
+function cvIgual(a,b){
+  if(a===b) return true;
+  if(a.length<5 || b.length<5 || Math.abs(a.length-b.length)>1) return false;
+  let i=0,j=0,dif=0;
+  while(i<a.length && j<b.length){
+    if(a[i]===b[j]){ i++; j++; continue; }
+    if(++dif>1) return false;
+    if(a.length>b.length) i++; else if(b.length>a.length) j++; else { i++; j++; }
+  }
+  return dif + (a.length-i) + (b.length-j) <= 1;
+}
+// Mismo nombre aunque cambie el orden, tildes o mayúsculas; o uno contiene al otro (con 2+ palabras):
+// "Maria Perez" = "Pérez María José".
+function cvParecido(a,b){
+  const ta=cvTokens(a), tb=cvTokens(b);
+  if(!ta.length || !tb.length) return false;
+  const corto = ta.length<=tb.length ? ta : tb, largo = corto===ta ? tb : ta;
+  const n = corto.filter(x=>largo.some(y=>cvIgual(x,y))).length;
+  return n===corto.length && (corto.length>=2 || largo.length===1);
+}
+function cvFechaCorta(f){
+  const d = new Date(f); if(isNaN(d)) return String(f||'').slice(0,10);
+  return d.toLocaleDateString('es-EC',{day:'2-digit',month:'2-digit',year:'2-digit'});
+}
+function cvNombresMatriculados(curso){
+  const k = claveCurso(curso);
+  return [...new Set(MATRICULAS.filter(m=>claveCurso(m.curso)===k).map(m=>String(m.estudiante||'').trim()).filter(Boolean))];
+}
+function cvNombresSolicitudes(curso){
+  const k = claveCurso(curso);
+  return SOLICITUDES.filter(s=>claveCurso(s.curso)===k).map(s=>String(s.estudiante||'').trim()).filter(Boolean);
+}
+// Estado de cada venta de un curso. Cada matrícula se asigna a una sola venta, así dos ventas no se
+// marcan ✅ con la misma persona.
+function cvEstadosCurso(curso, ventas){
+  const mats = cvNombresMatriculados(curso), sols = cvNombresSolicitudes(curso);
+  const usadas = new Set();
+  const out = {};
+  ventas.forEach(v=>{ // 1º las vinculadas a mano
+    if(v.vinculadoA && mats.includes(v.vinculadoA) && !usadas.has(v.vinculadoA)){ out[v.id] = {estado:'ok', con:v.vinculadoA, manual:true}; usadas.add(v.vinculadoA); }
+  });
+  ventas.forEach(v=>{ // 2º por parecido de nombre
+    if(out[v.id]) return;
+    const m = mats.find(n=>!usadas.has(n) && cvParecido(n, v.estudiante));
+    if(m){ out[v.id] = {estado:'ok', con:m}; usadas.add(m); return; }
+    const s = sols.find(n=>cvParecido(n, v.estudiante));
+    out[v.id] = s ? {estado:'sol', con:s} : {estado:'falta'};
+  });
+  return {estados: out, sinVenta: mats.filter(n=>!usadas.has(n))};
+}
+function cvCursosActivos(){ return cursosUnicos().filter(c=>!cursoFinalizado(c)); }
+function renderConteoSelects(){
+  const sel = document.getElementById('cv_curso');
+  if(sel){
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">Selecciona el curso</option>' + cvCursosActivos().map(c=>`<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+    if(prev) sel.value = prev;
+  }
+  const f = document.getElementById('cv_filtro_curso');
+  if(f){
+    const prev = f.value;
+    f.innerHTML = '<option value="">Cursos en curso</option><option value="__todos__">Todos (incluye finalizados)</option>'
+      + cursosUnicos().map(c=>`<option value="${escHtml(c)}">${escHtml(c)}${cursoFinalizado(c)?' (finalizado)':''}</option>`).join('');
+    f.value = prev;
+  }
+  const a = document.getElementById('cv_asesor');
+  if(a && !a.value){ try{ a.value = localStorage.getItem('cepro_conteo_asesor') || ''; }catch(e){} }
+}
+function cvPartesObs(){ return document.getElementById('cv_obs').value.split('·').map(x=>x.trim()).filter(Boolean); }
+function cvChipDeParte(p){ return CV_CHIPS.find(c=>p===c || p.indexOf(c+' ')===0) || ''; }
+function renderConteoChips(){
+  const box = document.getElementById('cv_chips'); if(!box) return;
+  const activos = cvPartesObs().map(cvChipDeParte);
+  box.innerHTML = CV_CHIPS.map(c=>`<button type="button" class="cv-chip${activos.includes(c)?' on':''}" onclick="cvToggleChip('${c}')">${c}</button>`).join('');
+}
+window.cvToggleChip = function(c){
+  const partes = cvPartesObs();
+  const i = partes.findIndex(p=>cvChipDeParte(p)===c);
+  if(i>=0) partes.splice(i,1);
+  else if(CV_CHIPS_CON_VALOR[c]){
+    const m = prompt(CV_CHIPS_CON_VALOR[c], '');
+    if(m===null) return;
+    const val = m.trim();
+    partes.push(val ? `${c} ${/^[\d.,]+$/.test(val) ? '$'+val : val}` : c);
+  } else partes.push(c);
+  document.getElementById('cv_obs').value = partes.join(' · ');
+  renderConteoChips();
+};
+function renderConteo(){
+  renderConteoSelects();
+  renderConteoChips();
+  const box = document.getElementById('cv_lista'); if(!box) return;
+  if(!API_URL){ box.innerHTML = '<div class="empty">Conecta tu Apps Script para usar el conteo de ventas.</div>'; return; }
+  const filtro = document.getElementById('cv_filtro_curso').value;
+  const filtroAsesor = document.getElementById('cv_filtro_asesor').value;
+  let cursos;
+  if(filtro==='__todos__') cursos = [...new Set(cursosUnicos().concat(CONTEO_VENTAS.map(v=>v.curso)))];
+  else if(filtro) cursos = [filtro];
+  else cursos = [...new Set(cvCursosActivos().concat(CONTEO_VENTAS.map(v=>v.curso).filter(c=>!cursoFinalizado(c))))];
+  let totV = 0, totFalta = 0;
+  const bloques = cursos.map(curso=>{
+    const todas = CONTEO_VENTAS.filter(v=>v.curso===curso);
+    if(!todas.length && filtro!==curso) return null;
+    const {estados, sinVenta} = cvEstadosCurso(curso, todas);
+    const ventas = todas.filter(v=>!filtroAsesor || v.asesor===filtroAsesor)
+      .sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+    if(!ventas.length && filtroAsesor && filtro!==curso) return null;
+    const nOk = ventas.filter(v=>estados[v.id].estado==='ok').length;
+    const nSol = ventas.filter(v=>estados[v.id].estado==='sol').length;
+    const nFalta = ventas.length - nOk - nSol;
+    totV += ventas.length; totFalta += nFalta;
+    const cursoJs = escHtml(curso).replace(/'/g,"\\'");
+    const filas = ventas.map(v=>{
+      const e = estados[v.id];
+      const otroNombre = e.con && cvTokens(e.con).join(' ')!==cvTokens(v.estudiante).join(' ');
+      const est = e.estado==='ok'
+        ? `<span class="pill ok">✅ Formulario</span>${otroNombre ? `<div style="font-size:11.5px;color:var(--text-dim);margin-top:3px;white-space:normal;">como "${escHtml(e.con)}"${e.manual?' (vinculado)':''}</div>` : ''}`
+        : e.estado==='sol' ? `<span class="pill abono">📝 En Solicitudes</span>`
+        : `<span class="pill fail">⏳ Falta formulario</span>`;
+      const vincular = (e.estado!=='ok' && sinVenta.length)
+        ? `<select onchange="cvVincular('${v.id}', this.value)" title="Si llenó el formulario con otro nombre, elige su matrícula" style="font-size:12px;padding:5px;border-radius:7px;border:1px solid var(--line);max-width:170px;"><option value="">🔗 Vincular con…</option>${sinVenta.map(n=>`<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}</select>`
+        : (e.manual ? `<button class="btn btn-ghost btn-sm" onclick="cvVincular('${v.id}','')">Desvincular</button>` : '');
+      return `<tr>
+        <td style="white-space:normal;min-width:160px;"><b>${escHtml(v.estudiante)}</b></td>
+        <td>${est}</td>
+        <td style="white-space:normal;min-width:150px;">${v.observacion ? `<span class="cv-obs">${escHtml(v.observacion)}</span>` : '<span style="color:var(--text-dim);">—</span>'}</td>
+        <td>${escHtml(v.asesor)}</td>
+        <td>${cvFechaCorta(v.fecha)}</td>
+        <td style="text-align:right;">${vincular}
+          <button class="btn btn-ghost btn-sm" title="Editar nombre u observación" onclick="cvEditar('${v.id}')">✏️</button>
+          <button class="btn btn-ghost btn-sm" title="Borrar del conteo" onclick="cvBorrar('${v.id}')">🗑</button></td>
+      </tr>`;
+    }).join('');
+    const abierto = _cvAbiertos[curso] || cursos.length===1;
+    return `<div class="cv-curso${abierto?' abierto':''}">
+      <div class="cv-curso-head" onclick="cvToggleCurso(this, '${cursoJs}')">
+        <h3>${escHtml(curso)}${cursoFinalizado(curso)?' <span class="pill na">finalizado</span>':''}</h3>
+        <div class="cv-nums">
+          <span class="cv-num total">${ventas.length} vendido${ventas.length===1?'':'s'}</span>
+          <span class="cv-num">✅ ${nOk}</span>
+          ${nSol?`<span class="cv-num">📝 ${nSol}</span>`:''}
+          <span class="cv-num${nFalta?' falta':''}">⏳ ${nFalta} falta${nFalta===1?'':'n'}</span>
+        </div>
+      </div>
+      <div class="cv-curso-body">
+        ${ventas.length ? `<div class="table-scroll"><table>
+          <thead><tr><th>Estudiante</th><th>Formulario</th><th>Observación</th><th>Asesor</th><th>Fecha</th><th></th></tr></thead>
+          <tbody>${filas}</tbody></table></div>` : '<div class="empty" style="padding:18px;">Sin ventas registradas en este curso.</div>'}
+        ${sinVenta.length && !filtroAsesor ? `<div class="cv-extra">ℹ️ ${sinVenta.length} matriculado${sinVenta.length===1?'':'s'} que no está${sinVenta.length===1?'':'n'} en este conteo (registrado${sinVenta.length===1?'':'s'} antes del conteo o con otro nombre): ${sinVenta.map(escHtml).join(', ')}</div>` : ''}
+      </div>
+    </div>`;
+  }).filter(Boolean);
+  box.innerHTML = bloques.length
+    ? `<div style="font-size:13px;color:var(--text-dim);margin-bottom:10px;">Total: <b style="color:var(--text);">${totV}</b> venta${totV===1?'':'s'} · <b style="color:var(--warn);">${totFalta}</b> sin formulario</div>` + bloques.join('')
+    : '<div class="empty">Aún no hay ventas registradas. Usa el formulario de arriba cuando un cliente confirme su pago.</div>';
+}
+window.cvToggleCurso = function(el, curso){
+  const c = el.parentElement; c.classList.toggle('abierto');
+  _cvAbiertos[curso] = c.classList.contains('abierto');
+};
+function cvMostrarAviso(html){
+  const a = document.getElementById('cv_aviso');
+  a.innerHTML = html; a.style.display = html ? 'block' : 'none';
+}
+function cvAvisoRepetido(parecidos, nombre){
+  cvMostrarAviso(`<b>⚠️ Posible venta repetida.</b> En este curso ya está registrado:
+    <ul style="margin:8px 0;padding-left:20px;">${parecidos.map(p=>`<li><b>${escHtml(p.estudiante)}</b> — registrado por ${escHtml(p.asesor)} el ${cvFechaCorta(p.fecha)}</li>`).join('')}</ul>
+    ¿"${escHtml(nombre)}" es otra persona?
+    <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+      <button class="btn btn-ghost btn-sm" onclick="cvMostrarAviso('')">No, es la misma — cancelar</button>
+      <button class="btn btn-primary btn-sm" onclick="cvGuardar(true)">Sí, es otra persona — guardar</button>
+    </div>`);
+}
+async function cvGuardar(confirmarRepetido){
+  if(!API_URL){ showToast('Conecta tu Apps Script real para poder guardar.'); return; }
+  const asesor = document.getElementById('cv_asesor').value;
+  const curso = document.getElementById('cv_curso').value;
+  const estudiante = document.getElementById('cv_nombre').value.replace(/\s+/g,' ').trim();
+  const observacion = document.getElementById('cv_obs').value.trim();
+  if(!asesor){ showToast('Elige el asesor.'); return; }
+  if(!curso){ showToast('Elige el curso.'); return; }
+  if(cvTokens(estudiante).length<2){ showToast('Escribe al menos nombre y apellido.'); return; }
+  // Revisión de repetidos aquí; el servidor vuelve a revisar por si alguien registró justo ahora.
+  if(!confirmarRepetido){
+    const parecidos = CONTEO_VENTAS.filter(v=>v.curso===curso && cvParecido(v.estudiante, estudiante));
+    if(parecidos.length){ cvAvisoRepetido(parecidos, estudiante); return; }
+  }
+  const btn = document.getElementById('btn_cv_guardar');
+  btn.disabled = true; btn.textContent = 'Guardando...';
+  try{
+    const r = await cvApi('registrarVentaConteo', {data:{curso, estudiante, asesor, observacion, confirmarRepetido: !!confirmarRepetido}});
+    if(r.repetido){ await cvCargar(); renderConteo(); cvAvisoRepetido(r.parecidos, estudiante); return; }
+    CONTEO_VENTAS.push({...r.venta, curso: cvCursoConfigurado(r.venta.curso)});
+    try{ localStorage.setItem('cepro_conteo_asesor', asesor); }catch(e){}
+    document.getElementById('cv_nombre').value = '';
+    document.getElementById('cv_obs').value = '';
+    cvMostrarAviso('');
+    _cvAbiertos[curso] = true;
+    renderConteo();
+    showToast(`✅ Venta registrada: ${estudiante}`);
+    document.getElementById('cv_nombre').focus();
+  }catch(e){ showToast('No se guardó: '+e.message); }
+  finally{ btn.disabled = false; btn.textContent = 'Guardar Venta'; }
+}
+window.cvMostrarAviso = cvMostrarAviso;
+window.cvGuardar = cvGuardar;
+window.cvBorrar = async function(id){
+  const v = CONTEO_VENTAS.find(x=>x.id===id); if(!v) return;
+  if(!confirm(`¿Borrar la venta de "${v.estudiante}" en "${v.curso}"?\n\nSolo se borra del conteo; no toca matrículas ni pagos.`)) return;
+  try{
+    await cvApi('borrarVentaConteo', {id});
+    CONTEO_VENTAS = CONTEO_VENTAS.filter(x=>x.id!==id);
+    renderConteo(); showToast('Venta borrada del conteo.');
+  }catch(e){ showToast('No se borró: '+e.message); }
+};
+window.cvEditar = async function(id){
+  const v = CONTEO_VENTAS.find(x=>x.id===id); if(!v) return;
+  const nombre = prompt('Nombre del estudiante:', v.estudiante);
+  if(nombre===null) return;
+  if(cvTokens(nombre).length<2){ showToast('Escribe al menos nombre y apellido.'); return; }
+  const obs = prompt('Observación (inscripción gratis, 2x1, monto acordado, descuento...):', v.observacion||'');
+  if(obs===null) return;
+  const limpio = nombre.replace(/\s+/g,' ').trim();
+  try{
+    await cvApi('editarVentaConteo', {id, data:{estudiante:limpio, observacion:obs.trim()}});
+    v.estudiante = limpio; v.observacion = obs.trim();
+    renderConteo(); showToast('Venta actualizada.');
+  }catch(e){ showToast('No se guardó: '+e.message); }
+};
+window.cvVincular = async function(id, nombre){
+  const v = CONTEO_VENTAS.find(x=>x.id===id); if(!v) return;
+  try{
+    await cvApi('vincularVentaConteo', {id, vinculadoA:nombre});
+    v.vinculadoA = nombre;
+    renderConteo(); showToast(nombre ? `Vinculado con "${nombre}".` : 'Vínculo quitado.');
+  }catch(e){ showToast('No se guardó: '+e.message); }
+};
+document.getElementById('btn_cv_guardar').addEventListener('click', ()=>cvGuardar(false));
+document.getElementById('cv_nombre').addEventListener('keydown', e=>{ if(e.key==='Enter') cvGuardar(false); });
+document.getElementById('cv_nombre').addEventListener('input', ()=>cvMostrarAviso(''));
+document.getElementById('cv_curso').addEventListener('change', ()=>cvMostrarAviso(''));
+document.getElementById('cv_obs').addEventListener('input', renderConteoChips);
+document.getElementById('cv_filtro_curso').addEventListener('change', renderConteo);
+document.getElementById('cv_filtro_asesor').addEventListener('change', renderConteo);
+document.getElementById('btn_cv_refrescar').addEventListener('click', ()=>cvRefrescar(true));
+document.getElementById('cv_asesor').addEventListener('change', e=>{ try{ localStorage.setItem('cepro_conteo_asesor', e.target.value); }catch(err){} });
 // ---------- TABS ----------
 document.querySelectorAll('.tab').forEach(tab=>{
   tab.addEventListener('click', ()=>{
     document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
     tab.classList.add('active');
-    ['cursos','matricular','solicitudes','cobrar','nomina','reporte','exalumnos'].forEach(t=>{
+    ['cursos','matricular','conteo','solicitudes','cobrar','nomina','reporte','exalumnos'].forEach(t=>{
       document.getElementById('tab-'+t).style.display = (t===tab.dataset.tab) ? 'block' : 'none';
     });
     try{ localStorage.setItem('cepro_matriculas_ultima_pestana', tab.dataset.tab); }catch(e){}
     // Al abrir la Nómina se vuelve a leer la hoja del Sheets, así se ven las matrículas hechas
     // desde otra computadora o los cambios hechos a mano en el Sheets, sin recargar la página.
     if(tab.dataset.tab==='nomina') refrescarNominaDesdeSheets(false);
+    // Al abrir el Conteo se vuelve a leer, para ver lo que registró el otro asesor.
+    if(tab.dataset.tab==='conteo') cvRefrescar(false);
   });
 });
 // Al recargar el navegador, vuelve a la última pestaña donde estabas en vez de siempre abrir en "Cursos".
