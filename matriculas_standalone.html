@@ -223,7 +223,7 @@
       </div>
       <div class="panel">
         <h2>Ventas por Curso</h2>
-        <p class="hint">✅ ya llenó el formulario y está matriculado · 📝 llenó el formulario y espera revisión en Solicitudes · ⏳ todavía no llena el formulario. Toca un curso para ver los nombres.</p>
+        <p class="hint">Incluye a todos los inscritos: los anotados aquí y los que ya estaban registrados en Matrículas o Solicitudes. ✅ ya está matriculado · 📝 llenó el formulario y espera revisión en Solicitudes · ⏳ todavía no llena el formulario. Toca un curso para ver los nombres.</p>
         <div class="grid cols3" style="align-items:end;margin-bottom:14px;">
           <div class="field"><label>Mostrar</label><select id="cv_filtro_curso"></select></div>
           <div class="field"><label>Asesor</label><select id="cv_filtro_asesor"><option value="">Todos</option><option>Jose</option><option>Sara</option><option value="Directo">Otro / Directo</option></select></div>
@@ -3525,7 +3525,7 @@ function cvNombresSolicitudes(curso){
 // marcan ✅ con la misma persona.
 function cvEstadosCurso(curso, ventas){
   const mats = cvNombresMatriculados(curso), sols = cvNombresSolicitudes(curso);
-  const usadas = new Set();
+  const usadas = new Set(), solUsadas = new Set();
   const out = {};
   ventas.forEach(v=>{ // 1º las vinculadas a mano
     if(v.vinculadoA && mats.includes(v.vinculadoA) && !usadas.has(v.vinculadoA)){ out[v.id] = {estado:'ok', con:v.vinculadoA, manual:true}; usadas.add(v.vinculadoA); }
@@ -3534,10 +3534,35 @@ function cvEstadosCurso(curso, ventas){
     if(out[v.id]) return;
     const m = mats.find(n=>!usadas.has(n) && cvParecido(n, v.estudiante));
     if(m){ out[v.id] = {estado:'ok', con:m}; usadas.add(m); return; }
-    const s = sols.find(n=>cvParecido(n, v.estudiante));
-    out[v.id] = s ? {estado:'sol', con:s} : {estado:'falta'};
+    const s = sols.find(n=>!solUsadas.has(n) && cvParecido(n, v.estudiante));
+    if(s){ out[v.id] = {estado:'sol', con:s}; solUsadas.add(s); return; }
+    out[v.id] = {estado:'falta'};
   });
-  return {estados: out, sinVenta: mats.filter(n=>!usadas.has(n))};
+  return {estados: out, sinVenta: mats.filter(n=>!usadas.has(n)), solSinVenta: sols.filter(n=>!solUsadas.has(n))};
+}
+// Datos de una matrícula ya registrada (asesor y fecha de su primer registro en Matriculas).
+function cvDatosMatricula(curso, nombre){
+  const k = claveCurso(curso);
+  const filas = MATRICULAS.filter(m=>claveCurso(m.curso)===k && String(m.estudiante||'').trim()===nombre);
+  const fechas = filas.map(m=>m.fecha).filter(Boolean).sort();
+  return {asesor: (filas.find(m=>m.asesor)||{}).asesor || '', fecha: fechas[0] || ''};
+}
+function cvDatosSolicitud(curso, nombre){
+  const k = claveCurso(curso);
+  const s = SOLICITUDES.find(x=>claveCurso(x.curso)===k && String(x.estudiante||'').trim()===nombre) || {};
+  const a = s.asesorMencionado;
+  return {asesor: (a==='Jose'||a==='Sara') ? a : '', fecha: s.fecha || ''};
+}
+// Todas las ventas de un curso: las del conteo + las matrículas y solicitudes que ya estaban registradas
+// aunque nadie las haya anotado en el conteo. Así el total es real.
+function cvFilasCurso(curso){
+  const ventas = CONTEO_VENTAS.filter(v=>v.curso===curso);
+  const {estados, sinVenta, solSinVenta} = cvEstadosCurso(curso, ventas);
+  const filas = ventas.map(v=>({tipo:'conteo', v, e:estados[v.id], estudiante:v.estudiante, asesor:v.asesor, fecha:v.fecha, observacion:v.observacion}));
+  sinVenta.forEach(n=>{ const d = cvDatosMatricula(curso, n); filas.push({tipo:'matricula', e:{estado:'ok'}, estudiante:n, asesor:d.asesor, fecha:d.fecha, observacion:''}); });
+  solSinVenta.forEach(n=>{ const d = cvDatosSolicitud(curso, n); filas.push({tipo:'solicitud', e:{estado:'sol'}, estudiante:n, asesor:d.asesor, fecha:d.fecha, observacion:''}); });
+  filas.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+  return {filas, sinVenta};
 }
 function cvCursosActivos(){ return cursosUnicos().filter(c=>!cursoFinalizado(c)); }
 function renderConteoSelects(){
@@ -3590,36 +3615,41 @@ function renderConteo(){
   else cursos = [...new Set(cvCursosActivos().concat(CONTEO_VENTAS.map(v=>v.curso).filter(c=>!cursoFinalizado(c))))];
   let totV = 0, totFalta = 0;
   const bloques = cursos.map(curso=>{
-    const todas = CONTEO_VENTAS.filter(v=>v.curso===curso);
+    const {filas: todas, sinVenta} = cvFilasCurso(curso);
     if(!todas.length && filtro!==curso) return null;
-    const {estados, sinVenta} = cvEstadosCurso(curso, todas);
-    const ventas = todas.filter(v=>!filtroAsesor || v.asesor===filtroAsesor)
-      .sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
-    if(!ventas.length && filtroAsesor && filtro!==curso) return null;
-    const nOk = ventas.filter(v=>estados[v.id].estado==='ok').length;
-    const nSol = ventas.filter(v=>estados[v.id].estado==='sol').length;
-    const nFalta = ventas.length - nOk - nSol;
-    totV += ventas.length; totFalta += nFalta;
+    const filas = todas.filter(f=>!filtroAsesor || f.asesor===filtroAsesor);
+    if(!filas.length && filtroAsesor && filtro!==curso) return null;
+    const nOk = filas.filter(f=>f.e.estado==='ok').length;
+    const nSol = filas.filter(f=>f.e.estado==='sol').length;
+    const nFalta = filas.length - nOk - nSol;
+    totV += filas.length; totFalta += nFalta;
     const cursoJs = escHtml(curso).replace(/'/g,"\\'");
-    const filas = ventas.map(v=>{
-      const e = estados[v.id];
-      const otroNombre = e.con && cvTokens(e.con).join(' ')!==cvTokens(v.estudiante).join(' ');
+    const html = filas.map(f=>{
+      const e = f.e;
+      const otroNombre = e.con && cvTokens(e.con).join(' ')!==cvTokens(f.estudiante).join(' ');
       const est = e.estado==='ok'
         ? `<span class="pill ok">✅ Formulario</span>${otroNombre ? `<div style="font-size:11.5px;color:var(--text-dim);margin-top:3px;white-space:normal;">como "${escHtml(e.con)}"${e.manual?' (vinculado)':''}</div>` : ''}`
         : e.estado==='sol' ? `<span class="pill abono">📝 En Solicitudes</span>`
         : `<span class="pill fail">⏳ Falta formulario</span>`;
-      const vincular = (e.estado!=='ok' && sinVenta.length)
-        ? `<select onchange="cvVincular('${v.id}', this.value)" title="Si llenó el formulario con otro nombre, elige su matrícula" style="font-size:12px;padding:5px;border-radius:7px;border:1px solid var(--line);max-width:170px;"><option value="">🔗 Vincular con…</option>${sinVenta.map(n=>`<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}</select>`
-        : (e.manual ? `<button class="btn btn-ghost btn-sm" onclick="cvVincular('${v.id}','')">Desvincular</button>` : '');
-      return `<tr>
-        <td style="white-space:normal;min-width:160px;"><b>${escHtml(v.estudiante)}</b></td>
-        <td>${est}</td>
-        <td style="white-space:normal;min-width:150px;">${v.observacion ? `<span class="cv-obs">${escHtml(v.observacion)}</span>` : '<span style="color:var(--text-dim);">—</span>'}</td>
-        <td>${escHtml(v.asesor)}</td>
-        <td>${cvFechaCorta(v.fecha)}</td>
-        <td style="text-align:right;">${vincular}
+      let acciones = '';
+      if(f.tipo==='conteo'){
+        const v = f.v;
+        const vincular = (e.estado!=='ok' && sinVenta.length)
+          ? `<select onchange="cvVincular('${v.id}', this.value)" title="Si llenó el formulario con otro nombre, elige su matrícula" style="font-size:12px;padding:5px;border-radius:7px;border:1px solid var(--line);max-width:170px;"><option value="">🔗 Vincular con…</option>${sinVenta.map(n=>`<option value="${escHtml(n)}">${escHtml(n)}</option>`).join('')}</select>`
+          : (e.manual ? `<button class="btn btn-ghost btn-sm" onclick="cvVincular('${v.id}','')">Desvincular</button>` : '');
+        acciones = `${vincular}
           <button class="btn btn-ghost btn-sm" title="Editar nombre u observación" onclick="cvEditar('${v.id}')">✏️</button>
-          <button class="btn btn-ghost btn-sm" title="Borrar del conteo" onclick="cvBorrar('${v.id}')">🗑</button></td>
+          <button class="btn btn-ghost btn-sm" title="Borrar del conteo" onclick="cvBorrar('${v.id}')">🗑</button>`;
+      } else {
+        acciones = `<span style="font-size:11.5px;color:var(--text-dim);">${f.tipo==='matricula' ? 'Registrado en Matrículas' : 'Desde el formulario'}</span>`;
+      }
+      return `<tr>
+        <td style="white-space:normal;min-width:160px;"><b>${escHtml(f.estudiante)}</b></td>
+        <td>${est}</td>
+        <td style="white-space:normal;min-width:150px;">${f.observacion ? `<span class="cv-obs">${escHtml(f.observacion)}</span>` : '<span style="color:var(--text-dim);">—</span>'}</td>
+        <td>${f.asesor ? escHtml(f.asesor) : '<span style="color:var(--text-dim);">—</span>'}</td>
+        <td>${f.fecha ? cvFechaCorta(f.fecha) : '—'}</td>
+        <td style="text-align:right;">${acciones}</td>
       </tr>`;
     }).join('');
     const abierto = _cvAbiertos[curso] || cursos.length===1;
@@ -3627,23 +3657,22 @@ function renderConteo(){
       <div class="cv-curso-head" onclick="cvToggleCurso(this, '${cursoJs}')">
         <h3>${escHtml(curso)}${cursoFinalizado(curso)?' <span class="pill na">finalizado</span>':''}</h3>
         <div class="cv-nums">
-          <span class="cv-num total">${ventas.length} vendido${ventas.length===1?'':'s'}</span>
+          <span class="cv-num total">${filas.length} inscrito${filas.length===1?'':'s'}</span>
           <span class="cv-num">✅ ${nOk}</span>
           ${nSol?`<span class="cv-num">📝 ${nSol}</span>`:''}
           <span class="cv-num${nFalta?' falta':''}">⏳ ${nFalta} falta${nFalta===1?'':'n'}</span>
         </div>
       </div>
       <div class="cv-curso-body">
-        ${ventas.length ? `<div class="table-scroll"><table>
+        ${filas.length ? `<div class="table-scroll"><table>
           <thead><tr><th>Estudiante</th><th>Formulario</th><th>Observación</th><th>Asesor</th><th>Fecha</th><th></th></tr></thead>
-          <tbody>${filas}</tbody></table></div>` : '<div class="empty" style="padding:18px;">Sin ventas registradas en este curso.</div>'}
-        ${sinVenta.length && !filtroAsesor ? `<div class="cv-extra">ℹ️ ${sinVenta.length} matriculado${sinVenta.length===1?'':'s'} que no está${sinVenta.length===1?'':'n'} en este conteo (registrado${sinVenta.length===1?'':'s'} antes del conteo o con otro nombre): ${sinVenta.map(escHtml).join(', ')}</div>` : ''}
+          <tbody>${html}</tbody></table></div>` : '<div class="empty" style="padding:18px;">Sin inscritos en este curso.</div>'}
       </div>
     </div>`;
   }).filter(Boolean);
   box.innerHTML = bloques.length
-    ? `<div style="font-size:13px;color:var(--text-dim);margin-bottom:10px;">Total: <b style="color:var(--text);">${totV}</b> venta${totV===1?'':'s'} · <b style="color:var(--warn);">${totFalta}</b> sin formulario</div>` + bloques.join('')
-    : '<div class="empty">Aún no hay ventas registradas. Usa el formulario de arriba cuando un cliente confirme su pago.</div>';
+    ? `<div style="font-size:13px;color:var(--text-dim);margin-bottom:10px;">Total: <b style="color:var(--text);">${totV}</b> inscrito${totV===1?'':'s'} · <b style="color:var(--warn);">${totFalta}</b> sin formulario</div>` + bloques.join('')
+    : '<div class="empty">Aún no hay inscritos. Usa el formulario de arriba cuando un cliente confirme su pago.</div>';
 }
 window.cvToggleCurso = function(el, curso){
   const c = el.parentElement; c.classList.toggle('abierto');
@@ -3655,7 +3684,7 @@ function cvMostrarAviso(html){
 }
 function cvAvisoRepetido(parecidos, nombre){
   cvMostrarAviso(`<b>⚠️ Posible venta repetida.</b> En este curso ya está registrado:
-    <ul style="margin:8px 0;padding-left:20px;">${parecidos.map(p=>`<li><b>${escHtml(p.estudiante)}</b> — registrado por ${escHtml(p.asesor)} el ${cvFechaCorta(p.fecha)}</li>`).join('')}</ul>
+    <ul style="margin:8px 0;padding-left:20px;">${parecidos.map(p=>`<li><b>${escHtml(p.estudiante)}</b> — ${p.origen==='matricula' ? 'ya matriculado' : (p.origen==='solicitud' ? 'ya llenó el formulario' : 'registrado')}${p.asesor ? ' por '+escHtml(p.asesor) : ''}${p.fecha ? ' el '+cvFechaCorta(p.fecha) : ''}</li>`).join('')}</ul>
     ¿"${escHtml(nombre)}" es otra persona?
     <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
       <button class="btn btn-ghost btn-sm" onclick="cvMostrarAviso('')">No, es la misma — cancelar</button>
@@ -3673,7 +3702,8 @@ async function cvGuardar(confirmarRepetido){
   if(cvTokens(estudiante).length<2){ showToast('Escribe al menos nombre y apellido.'); return; }
   // Revisión de repetidos aquí; el servidor vuelve a revisar por si alguien registró justo ahora.
   if(!confirmarRepetido){
-    const parecidos = CONTEO_VENTAS.filter(v=>v.curso===curso && cvParecido(v.estudiante, estudiante));
+    const parecidos = cvFilasCurso(curso).filas.filter(f=>cvParecido(f.estudiante, estudiante))
+      .map(f=>({estudiante:f.estudiante, asesor:f.asesor || 'sin asesor', fecha:f.fecha, origen:f.tipo}));
     if(parecidos.length){ cvAvisoRepetido(parecidos, estudiante); return; }
   }
   const btn = document.getElementById('btn_cv_guardar');
