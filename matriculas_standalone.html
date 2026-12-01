@@ -36,9 +36,11 @@
   .tick .n{font-family:'Quicksand',sans-serif;font-size:23px;font-weight:700;color:var(--accent-dark);}
   .tick .n.neg{color:var(--danger);} .tick .n.warn{color:var(--warn);}
   .tick .l{font-size:11px;text-transform:uppercase;letter-spacing:0.07em;color:var(--text-dim);margin-top:2px;}
-  .tabs{display:flex;gap:4px;margin-bottom:20px;border-bottom:1px solid var(--line);flex-wrap:wrap;}
-  .tab{background:none;border:none;color:var(--text-dim);font-family:'Quicksand',sans-serif;font-size:15.5px;font-weight:600;padding:10px 6px;cursor:pointer;border-bottom:2px solid transparent;margin-right:22px;}
-  .tab.active{color:var(--text);border-bottom-color:var(--accent-dark);}
+  /* Pestañas como botones, todas en una sola línea (en pantallas angostas se desliza de lado). */
+  .tabs{display:flex;gap:8px;margin-bottom:22px;flex-wrap:nowrap;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin;}
+  .tab{flex:0 0 auto;white-space:nowrap;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--text-dim);font-family:'Quicksand',sans-serif;font-size:14.5px;font-weight:700;padding:9px 16px;cursor:pointer;box-shadow:0 1px 2px rgba(36,39,58,0.06);transition:all .15s ease;}
+  .tab:hover{border-color:var(--accent);color:var(--accent-dark);}
+  .tab.active{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:0 2px 6px rgba(122,154,30,0.30);}
   .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:18px;box-shadow:0 1px 2px rgba(36,39,58,0.03);}
   .panel h2{font-size:19px;margin:0 0 4px;color:var(--text);}
   .panel .hint{color:var(--text-dim);font-size:12.5px;margin:0 0 18px;}
@@ -194,10 +196,10 @@
     <div class="tabs">
       <button class="tab active" data-tab="cursos">Cursos</button>
       <button class="tab" data-tab="matricular">Matricular</button>
-      <button class="tab" data-tab="conteo">Conteo de Ventas</button>
+      <button class="tab" data-tab="conteo">Ventas</button>
       <button class="tab" data-tab="solicitudes">Solicitudes <span id="badge_solicitudes"></span></button>
       <button class="tab" data-tab="cobrar">Cuentas por Cobrar</button>
-      <button class="tab" data-tab="nomina">Nómina Estudiantes</button>
+      <button class="tab" data-tab="nomina">Nóminas</button>
       <button class="tab" data-tab="reporte">Reporte Mensual</button>
       <button class="tab" data-tab="exalumnos">Historial de Estudiantes</button>
     </div>
