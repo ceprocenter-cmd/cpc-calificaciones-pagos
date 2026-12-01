@@ -171,6 +171,8 @@
   .cv-curso-body{display:none;padding:6px 10px 12px;}
   .cv-curso.abierto .cv-curso-body{display:block;}
   .cv-obs{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:6px;background:var(--accent-soft);color:var(--accent-dark);white-space:normal;}
+  .grid.cv-filtros{grid-template-columns:1.3fr 1fr 1fr 0.8fr;}
+  @media(max-width:640px){.grid.cv-filtros{grid-template-columns:1fr;}}
   .cv-extra{font-size:12.5px;color:var(--text-dim);padding:10px 10px 2px;white-space:normal;}
 </style>
 </head>
@@ -224,9 +226,10 @@
       <div class="panel">
         <h2>Ventas por Curso</h2>
         <p class="hint">Incluye a todos los inscritos: los anotados aquí y los que ya estaban registrados en Matrículas o Solicitudes. ✅ ya está matriculado · 📝 llenó el formulario y espera revisión en Solicitudes · ⏳ todavía no llena el formulario. Toca un curso para ver los nombres.</p>
-        <div class="grid cols3" style="align-items:end;margin-bottom:14px;">
+        <div class="grid cv-filtros" style="align-items:end;margin-bottom:14px;">
           <div class="field"><label>Mostrar</label><select id="cv_filtro_curso"></select></div>
           <div class="field"><label>Asesor</label><select id="cv_filtro_asesor"><option value="">Todos</option><option>Jose</option><option>Sara</option><option value="Directo">Otro / Directo</option></select></div>
+          <div class="field"><label>Ordenar</label><select id="cv_orden"><option value="creacion">Orden de creación (1º al último)</option><option value="recientes">Más recientes primero</option><option value="nombre">Nombre (A–Z)</option></select></div>
           <div class="field"><button class="btn btn-ghost btn-sm" id="btn_cv_refrescar" style="width:100%;">↻ Actualizar</button></div>
         </div>
         <div id="cv_lista"></div>
@@ -3561,8 +3564,21 @@ function cvFilasCurso(curso){
   const filas = ventas.map(v=>({tipo:'conteo', v, e:estados[v.id], estudiante:v.estudiante, asesor:v.asesor, fecha:v.fecha, observacion:v.observacion}));
   sinVenta.forEach(n=>{ const d = cvDatosMatricula(curso, n); filas.push({tipo:'matricula', e:{estado:'ok'}, estudiante:n, asesor:d.asesor, fecha:d.fecha, observacion:''}); });
   solSinVenta.forEach(n=>{ const d = cvDatosSolicitud(curso, n); filas.push({tipo:'solicitud', e:{estado:'sol'}, estudiante:n, asesor:d.asesor, fecha:d.fecha, observacion:''}); });
-  filas.sort((a,b)=>String(b.fecha).localeCompare(String(a.fecha)));
+  cvOrdenar(filas);
   return {filas, sinVenta};
+}
+// Fecha como número para ordenar; las que no tienen fecha van siempre al final.
+function cvTiempo(f){ const t = new Date(f).getTime(); return isNaN(t) ? null : t; }
+function cvOrdenar(filas){
+  const orden = (document.getElementById('cv_orden')||{}).value || 'creacion';
+  if(orden==='nombre') return filas.sort((a,b)=>String(a.estudiante).localeCompare(String(b.estudiante),'es',{sensitivity:'base'}));
+  return filas.sort((a,b)=>{
+    const ta = cvTiempo(a.fecha), tb = cvTiempo(b.fecha);
+    if(ta===null && tb===null) return String(a.estudiante).localeCompare(String(b.estudiante),'es');
+    if(ta===null) return 1;
+    if(tb===null) return -1;
+    return orden==='recientes' ? tb-ta : ta-tb;
+  });
 }
 function cvCursosActivos(){ return cursosUnicos().filter(c=>!cursoFinalizado(c)); }
 function renderConteoSelects(){
@@ -3624,7 +3640,7 @@ function renderConteo(){
     const nFalta = filas.length - nOk - nSol;
     totV += filas.length; totFalta += nFalta;
     const cursoJs = escHtml(curso).replace(/'/g,"\\'");
-    const html = filas.map(f=>{
+    const html = filas.map((f, idx)=>{
       const e = f.e;
       const otroNombre = e.con && cvTokens(e.con).join(' ')!==cvTokens(f.estudiante).join(' ');
       const est = e.estado==='ok'
@@ -3644,6 +3660,7 @@ function renderConteo(){
         acciones = `<span style="font-size:11.5px;color:var(--text-dim);">${f.tipo==='matricula' ? 'Registrado en Matrículas' : 'Desde el formulario'}</span>`;
       }
       return `<tr>
+        <td style="color:var(--text-dim);width:32px;">${idx+1}</td>
         <td style="white-space:normal;min-width:160px;"><b>${escHtml(f.estudiante)}</b></td>
         <td>${est}</td>
         <td style="white-space:normal;min-width:150px;">${f.observacion ? `<span class="cv-obs">${escHtml(f.observacion)}</span>` : '<span style="color:var(--text-dim);">—</span>'}</td>
@@ -3665,7 +3682,7 @@ function renderConteo(){
       </div>
       <div class="cv-curso-body">
         ${filas.length ? `<div class="table-scroll"><table>
-          <thead><tr><th>Estudiante</th><th>Formulario</th><th>Observación</th><th>Asesor</th><th>Fecha</th><th></th></tr></thead>
+          <thead><tr><th>#</th><th>Estudiante</th><th>Formulario</th><th>Observación</th><th>Asesor</th><th>Fecha</th><th></th></tr></thead>
           <tbody>${html}</tbody></table></div>` : '<div class="empty" style="padding:18px;">Sin inscritos en este curso.</div>'}
       </div>
     </div>`;
@@ -3763,6 +3780,8 @@ document.getElementById('cv_curso').addEventListener('change', ()=>cvMostrarAvis
 document.getElementById('cv_obs').addEventListener('input', renderConteoChips);
 document.getElementById('cv_filtro_curso').addEventListener('change', renderConteo);
 document.getElementById('cv_filtro_asesor').addEventListener('change', renderConteo);
+try{ const o = localStorage.getItem('cepro_conteo_orden'); if(o) document.getElementById('cv_orden').value = o; }catch(e){}
+document.getElementById('cv_orden').addEventListener('change', e=>{ try{ localStorage.setItem('cepro_conteo_orden', e.target.value); }catch(err){} renderConteo(); });
 document.getElementById('btn_cv_refrescar').addEventListener('click', ()=>cvRefrescar(true));
 document.getElementById('cv_asesor').addEventListener('change', e=>{ try{ localStorage.setItem('cepro_conteo_asesor', e.target.value); }catch(err){} });
 // ---------- TABS ----------
