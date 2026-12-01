@@ -225,7 +225,7 @@
       </div>
       <div class="panel">
         <h2>Ventas por Curso</h2>
-        <p class="hint">Incluye a todos los inscritos: los anotados aquí y los que ya estaban registrados en Matrículas o Solicitudes. ✅ ya está matriculado · 📝 llenó el formulario y espera revisión en Solicitudes · ⏳ todavía no llena el formulario. Toca un curso para ver los nombres.</p>
+        <p class="hint">Por defecto muestra los cursos en venta: los que todavía no empiezan según el Calendario Docente (o que aún no tienen fechas). Incluye a todos los inscritos: los anotados aquí y los que ya estaban registrados en Matrículas o Solicitudes. ✅ ya está matriculado · 📝 llenó el formulario y espera revisión en Solicitudes · ⏳ todavía no llena el formulario. Toca un curso para ver los nombres.</p>
         <div class="grid cv-filtros" style="align-items:end;margin-bottom:14px;">
           <div class="field"><label>Mostrar</label><select id="cv_filtro_curso"></select></div>
           <div class="field"><label>Asesor</label><select id="cv_filtro_asesor"><option value="">Todos</option><option>Jose</option><option>Sara</option><option value="Directo">Otro / Directo</option></select></div>
@@ -3580,19 +3580,48 @@ function cvOrdenar(filas){
     return orden==='recientes' ? tb-ta : ta-tb;
   });
 }
+// Un curso está "en venta" mientras no haya empezado: su primera clase en el Calendario Docente es hoy o
+// después, o todavía no tiene clases cargadas. "Ya iniciado" = su primera clase ya pasó.
+function cvHoyLocal(){ const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function cvInicioCurso(curso){ return fechasInicioModulos(curso).primeraFecha || ''; }
+function cvCursoEnVenta(curso){
+  if(cursoFinalizado(curso)) return false;
+  const ini = cvInicioCurso(curso);
+  return !ini || ini >= cvHoyLocal();
+}
+function cvOrdenarCursos(lista){
+  // Primero los que empiezan antes; los que no tienen fecha, al final.
+  return lista.slice().sort((a,b)=>{
+    const ia = cvInicioCurso(a), ib = cvInicioCurso(b);
+    if(ia && ib) return ia.localeCompare(ib);
+    if(ia) return -1; if(ib) return 1;
+    return a.localeCompare(b,'es');
+  });
+}
 function cvCursosActivos(){ return cursosUnicos().filter(c=>!cursoFinalizado(c)); }
+function cvCursosEnVenta(){ return cvOrdenarCursos(cursosUnicos().filter(cvCursoEnVenta)); }
+function cvEtiquetaInicio(curso){
+  if(cursoFinalizado(curso)) return 'finalizado';
+  const ini = cvInicioCurso(curso);
+  if(!ini) return 'sin fecha de inicio';
+  const [y,m,d] = ini.split('-');
+  return (ini >= cvHoyLocal() ? 'inicia ' : 'inició ') + d+'/'+m+'/'+y.slice(2);
+}
 function renderConteoSelects(){
   const sel = document.getElementById('cv_curso');
   if(sel){
     const prev = sel.value;
-    sel.innerHTML = '<option value="">Selecciona el curso</option>' + cvCursosActivos().map(c=>`<option value="${escHtml(c)}">${escHtml(c)}</option>`).join('');
+    const op = c=>`<option value="${escHtml(c)}">${escHtml(c)} · ${cvEtiquetaInicio(c)}</option>`;
+    const iniciados = cvOrdenarCursos(cvCursosActivos().filter(c=>!cvCursoEnVenta(c)));
+    sel.innerHTML = '<option value="">Selecciona el curso</option>' + cvCursosEnVenta().map(op).join('')
+      + (iniciados.length ? `<optgroup label="Ya iniciados">${iniciados.map(op).join('')}</optgroup>` : '');
     if(prev) sel.value = prev;
   }
   const f = document.getElementById('cv_filtro_curso');
   if(f){
     const prev = f.value;
-    f.innerHTML = '<option value="">Cursos en curso</option><option value="__todos__">Todos (incluye finalizados)</option>'
-      + cursosUnicos().map(c=>`<option value="${escHtml(c)}">${escHtml(c)}${cursoFinalizado(c)?' (finalizado)':''}</option>`).join('');
+    f.innerHTML = '<option value="">Cursos en venta (aún no inician)</option><option value="__iniciados__">Cursos ya iniciados</option><option value="__todos__">Todos (incluye finalizados)</option>'
+      + cvOrdenarCursos(cursosUnicos()).map(c=>`<option value="${escHtml(c)}">${escHtml(c)} · ${cvEtiquetaInicio(c)}</option>`).join('');
     f.value = prev;
   }
   const a = document.getElementById('cv_asesor');
@@ -3626,13 +3655,14 @@ function renderConteo(){
   const filtro = document.getElementById('cv_filtro_curso').value;
   const filtroAsesor = document.getElementById('cv_filtro_asesor').value;
   let cursos;
-  if(filtro==='__todos__') cursos = [...new Set(cursosUnicos().concat(CONTEO_VENTAS.map(v=>v.curso)))];
+  if(filtro==='__todos__') cursos = cvOrdenarCursos([...new Set(cursosUnicos().concat(CONTEO_VENTAS.map(v=>v.curso)))]);
+  else if(filtro==='__iniciados__') cursos = cvOrdenarCursos(cvCursosActivos().filter(c=>!cvCursoEnVenta(c)));
   else if(filtro) cursos = [filtro];
-  else cursos = [...new Set(cvCursosActivos().concat(CONTEO_VENTAS.map(v=>v.curso).filter(c=>!cursoFinalizado(c))))];
+  else cursos = cvCursosEnVenta();
   let totV = 0, totFalta = 0;
   const bloques = cursos.map(curso=>{
     const {filas: todas, sinVenta} = cvFilasCurso(curso);
-    if(!todas.length && filtro!==curso) return null;
+    if(!todas.length && filtro!==curso && filtro!=='') return null;
     const filas = todas.filter(f=>!filtroAsesor || f.asesor===filtroAsesor);
     if(!filas.length && filtroAsesor && filtro!==curso) return null;
     const nOk = filas.filter(f=>f.e.estado==='ok').length;
@@ -3672,7 +3702,7 @@ function renderConteo(){
     const abierto = _cvAbiertos[curso] || cursos.length===1;
     return `<div class="cv-curso${abierto?' abierto':''}">
       <div class="cv-curso-head" onclick="cvToggleCurso(this, '${cursoJs}')">
-        <h3>${escHtml(curso)}${cursoFinalizado(curso)?' <span class="pill na">finalizado</span>':''}</h3>
+        <h3>${escHtml(curso)} <span style="font-family:'Nunito',sans-serif;font-weight:600;font-size:12.5px;color:var(--text-dim);">· ${cvEtiquetaInicio(curso)}</span></h3>
         <div class="cv-nums">
           <span class="cv-num total">${filas.length} inscrito${filas.length===1?'':'s'}</span>
           <span class="cv-num">✅ ${nOk}</span>
