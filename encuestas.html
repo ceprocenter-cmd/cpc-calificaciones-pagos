@@ -500,7 +500,7 @@ function pantallaGracias(yaRespondida) {
    ========================================================================= */
 let CLAVE = '';
 // La clave queda recordada en este navegador (no hay que escribirla cada vez). "Cerrar sesión" la borra.
-try { CLAVE = localStorage.getItem('enc_clave') || sessionStorage.getItem('enc_clave') || ''; } catch (e) {}
+try { CLAVE = localStorage.getItem('enc_clave') || sessionStorage.getItem('enc_clave') || localStorage.getItem('cpc_sesion_clave') || sessionStorage.getItem('cpc_sesion_clave') || ''; } catch (e) {}
 let LISTAS = null;
 let TAB = 'crear';
 

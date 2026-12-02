@@ -356,6 +356,7 @@
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<script src="cpc-sesion.js"></script>
 <script>
 
 // ---------- LOGO CEPROCENTER ----------
@@ -372,7 +373,6 @@ const esVistaTutor = !!paramsIniciales.get('tutor');
 let API_URL = esVistaTutor
   ? (API_URL_PUBLICO.indexOf('PEGA_AQUI')===0 ? '' : API_URL_PUBLICO)
   : (localStorage.getItem('cepro_api_url_academico') || '');
-const CLAVE_ADMIN = 'CPC0912=25069546SeGuRa$$%%';
 if(esVistaTutor){
   document.getElementById('setup_banner').style.display = 'none';
   document.getElementById('app_content').style.display = 'none';
@@ -391,9 +391,25 @@ document.getElementById('btn_guardar_config').addEventListener('click', ()=>{
 });
 function showToast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),3400); }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
-async function apiGet(sheet){ const res = await fetch(`${API_URL}?sheet=${sheet}`); return await res.json(); }
+async function apiGet(sheet){
+  // Vista pública del tutor (?tutor=...): solo lo suyo, por GET y sin clave.
+  if(esVistaTutor){
+    const res = await fetch(`${API_URL}?sheet=${encodeURIComponent(sheet)}&tutor=${encodeURIComponent(paramsIniciales.get('tutor')||'')}`);
+    const json = await res.json();
+    if(json && json.error) throw new Error(json.error);
+    return json;
+  }
+  // Las hojas se leen con la clave (POST). El GET del Apps Script ahora es solo para las páginas públicas.
+  const res = await fetch(API_URL, {
+    method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, cache:'no-store',
+    body: JSON.stringify({action:'leerHoja', sheet, clave: CPC.clave()})
+  });
+  const json = await res.json();
+  if(json && json.error) throw new Error(json.error);
+  return json;
+}
 async function apiPost(sheet, action, payload){
-  const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({sheet, action, clave: CLAVE_ADMIN, ...payload}) });
+  const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({sheet, action, clave: CPC.clave(), ...payload}) });
   const json = await res.json();
   if(json.error) throw new Error(json.error);
   return json;
@@ -1634,6 +1650,7 @@ document.getElementById('hon_filt_mes').addEventListener('change', renderHonorar
 const tutorEnLink = paramsIniciales.get('tutor');
 async function initApp(){
   if(!API_URL) return;
+  if(!tutorEnLink) await CPC.asegurarSesion(API_URL);
   try{
     await loadAll();
     if(tutorEnLink){
