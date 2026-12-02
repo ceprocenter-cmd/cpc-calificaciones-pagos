@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estudio Creativo Ceprocenter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: herramienta interna de Ceprocenter, clara y profesional
+   IDEA: hoja de producción: del PDF salen piezas listas para publicar
+   PICTURE: la propia herramienta, con historias en formato teléfono 9:16
+   COLOUR and TYPE: marca Ceprocenter — azul marino #003359, verde lima #9fbc3a, blanco; Quicksand 700 + Nunito
+   LAYOUT: brief a la izquierda, resultados con pestañas; apila bajo 860px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1622);--ink:light-dark(#0f2236,#e8eef4);--mute:light-dark(#5b6b7c,#9fb0c0);--line:light-dark(#dfe5ec,#22364a);--card:light-dark(#f3f6f9,#11202f);--blue:light-dark(#003359,#7fb2dc);--navy:#003359;--coral:#9fbc3a;--onblue:#fff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Quicksand,Nunito,sans-serif;font-weight:700;margin:0;text-wrap:balance}
+header{background:var(--navy);color:#fff;padding:clamp(22px,3.5vw,40px) max(5vw,16px);border-bottom:8px solid #9fbc3a;display:flex;align-items:center;gap:clamp(16px,3vw,32px);flex-wrap:wrap}
+.logo{background:#fff;border-radius:16px;padding:10px 14px;flex:none}.logo img{display:block;height:clamp(44px,6vw,64px);width:auto}
+header h1{font-size:clamp(30px,4.6vw,48px);line-height:1.05}
+header p{margin:8px 0 0;max-width:62ch;opacity:.9}
+.wrap{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:clamp(20px,3vw,40px);padding:clamp(20px,3vw,40px) max(5vw,16px);max-width:1340px;margin:0 auto}
+@media(max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
+.brief{display:flex;flex-direction:column;gap:14px}
+.drop{border:2px dashed var(--blue);border-radius:14px;padding:22px 16px;text-align:center;cursor:pointer;background:color-mix(in srgb,var(--blue) 6%,transparent);transition:background .2s}
+.drop.on{background:color-mix(in srgb,var(--blue) 16%,transparent)}
+.drop b{display:block;font-family:Quicksand;font-weight:700;font-size:19px}
+.drop small{color:var(--mute)}
+.file{font-size:14px;color:var(--mute);margin-top:6px;overflow-wrap:anywhere}
+label{font-size:14px;font-weight:600;display:block;margin-bottom:4px}
+input,select,textarea{width:100%;font:16px Nunito,sans-serif;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-height:44px}
+textarea{min-height:90px;resize:vertical}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--blue) 45%,transparent);outline-offset:1px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+button{font:700 16px Nunito,sans-serif;min-height:44px;border-radius:10px;border:0;cursor:pointer;padding:0 18px}
+.go{background:#9fbc3a;color:#0f2236;font-family:Quicksand;font-weight:700;font-size:18px;min-height:52px}
+.go:disabled{opacity:.5;cursor:wait}
+.ghost{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.note{font-size:13px;color:var(--mute)}
+.status{font-size:14px;color:var(--mute);min-height:1.4em}
+.status.err{color:#d93025}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tabs button{background:none;color:var(--mute);border-radius:10px 10px 0 0;padding:0 14px}
+.tabs button[aria-selected=true]{color:var(--blue);box-shadow:inset 0 -3px 0 var(--blue)}
+.empty{border:1px solid var(--line);border-radius:14px;padding:clamp(20px,4vw,40px);background:var(--card)}
+.empty h2{font-size:26px;line-height:1.1;margin-bottom:10px}
+.empty ol{padding-left:20px;margin:0;color:var(--mute)}
+.piece{border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px;background:var(--bg)}
+.piece .hd{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;flex-wrap:wrap}
+.tag{font-size:13px;font-weight:800;color:light-dark(#6f8a1c,#b6d356)}
+.piece h3{font-size:18px;line-height:1.2}
+.piece pre{white-space:pre-wrap;font:15px/1.6 Nunito,sans-serif;margin:0;overflow-wrap:anywhere}
+.cp{background:var(--card);color:var(--ink);border:1px solid var(--line);font-size:14px;min-height:36px;padding:0 12px}
+.sec{font-size:22px;margin:22px 0 12px}
+.kv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:600px){.kv{grid-template-columns:minmax(0,1fr)}}
+.kv ul{margin:6px 0 0;padding-left:18px}
+.day{margin-bottom:26px}
+.day h3{font-size:19px}.day p{margin:2px 0 10px;color:var(--mute);font-size:15px}
+.rail{display:flex;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}
+.ph{flex:0 0 210px;scroll-snap-align:start;aspect-ratio:9/16;border-radius:22px;background:linear-gradient(160deg,#00487d,#003359 60%,#001f37);color:#fff;padding:16px 14px;display:flex;flex-direction:column;gap:8px;position:relative;box-shadow:0 10px 24px -14px #0008}
+.ph:nth-child(3n+2){background:linear-gradient(160deg,#a9c540,#7f9a24);color:#0f2236}.ph:nth-child(3n+2) .cp{color:#0f2236;background:#fff8}
+.ph:nth-child(3n){background:#fff;color:#003359;border:2px solid #003359}.ph:nth-child(3n) .s{background:#003359;color:#fff}.ph:nth-child(3n) .cp{color:#003359;background:#00335914}
+.ph .n{font-size:12px;opacity:.8}
+.ph .t{font-family:Quicksand;font-weight:700;font-size:17px;line-height:1.15;overflow-wrap:anywhere}
+.ph .v{font-size:12.5px;opacity:.9;line-height:1.4;flex:1;overflow:auto}
+.ph .s{background:#fff;color:#15131c;border-radius:10px;padding:6px 8px;font-size:12.5px;font-weight:600}
+.ph .cp{position:absolute;top:10px;right:10px;min-height:30px;font-size:12px;padding:0 8px;background:#fff3;color:#fff;border:0}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.hist{display:flex;flex-direction:column;gap:6px}
+.hist button{text-align:left;font-weight:500;font-size:14px}
+.load{height:4px;background:var(--line);border-radius:4px;overflow:hidden}
+.load i{display:block;height:100%;width:0;background:#9fbc3a;transition:width .4s}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><img src="logo.png" alt="Ceprocenter"></div>
+  <div><h1>Estudio Creativo Ceprocenter</h1>
+  <p>Sube el PDF del curso nuevo y sal con todos los copys de venta, mensajes para asesores e historias de Instagram listas para producir.</p></div>
+</header>
+
+<div class="wrap">
+  <aside class="brief">
+    <div class="drop" id="drop" tabindex="0" role="button" aria-label="Subir PDF del curso">
+      <b>Suelta aquí el PDF del curso</b>
+      <small>o toca para elegirlo · brochure, malla o temario</small>
+      <div class="file" id="fname"></div>
+    </div>
+    <input type="file" id="pdf" accept="application/pdf" hidden>
+
+    <p class="note" id="auto">Precio, fecha, modalidad y demás se leen solos del PDF. Escribe aquí solo para corregir o agregar lo que no esté.</p>
+    <div class="two">
+      <div><label for="precio">Precio</label><input id="precio" placeholder="$180 o 3 cuotas de $65"></div>
+      <div><label for="inicio">Fecha de inicio</label><input id="inicio" placeholder="15 de enero"></div>
+    </div>
+    <div class="two">
+      <div><label for="modal">Modalidad</label>
+        <select id="modal"><option value="">Según el PDF</option><option>Online en vivo</option><option>Presencial</option><option>Híbrido</option><option>Grabado / asincrónico</option></select></div>
+      <div><label for="cupos">Cupos o urgencia</label><input id="cupos" placeholder="30 cupos, preventa hasta…"></div>
+    </div>
+    <div><label for="contacto">Contacto / CTA</label><input id="contacto" placeholder="WhatsApp 09…, link en bio"></div>
+    <div><label for="tono">Tono</label>
+      <select id="tono">
+        <option>Profesional y cercano</option>
+        <option>Emocional, desde el dolor del profesional</option>
+        <option>Directo y de urgencia</option>
+        <option>Académico y de autoridad</option>
+      </select></div>
+    <div><label for="extra">Notas extra (opcional)</label><textarea id="extra" placeholder="Promoción, público prioritario, lo que NO decir…"></textarea></div>
+
+    <button class="go" id="go">Generar campaña</button>
+    <div class="load" aria-hidden="true"><i id="prog"></i></div>
+    <div class="status" id="status" role="status"></div>
+    <p class="note">El PDF se lee en tu navegador; solo su texto se envía a Gemini. Revisa siempre precios, fechas y datos del docente antes de publicar.</p>
+
+    <div id="histBox" hidden>
+      <label>Campañas del equipo</label>
+      <div class="hist" id="hist"></div>
+    </div>
+  </aside>
+
+  <main>
+    <div class="tabs" role="tablist" id="tabs">
+      <button role="tab" aria-selected="true" data-t="res">Resumen</button>
+      <button role="tab" aria-selected="false" data-t="copys">Copys de venta</button>
+      <button role="tab" aria-selected="false" data-t="ws">WhatsApp asesores</button>
+      <button role="tab" aria-selected="false" data-t="hist">Historias IG</button>
+      <button role="tab" aria-selected="false" data-t="reels">Reels y ads</button>
+    </div>
+    <div id="out">
+      <div class="empty">
+        <h2>Un PDF, una campaña completa</h2>
+        <ol>
+          <li>Sube el brochure o temario del curso.</li>
+          <li>Completa precio, fecha y contacto (si no están en el PDF).</li>
+          <li>Genera: obtienes resumen de venta, objeciones, posts, carrusel, email, guiones de WhatsApp, 7 días de historias e ideas de reels y anuncios.</li>
+        </ol>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="cpc-sesion.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; };
+// ⚠️ La MISMA URL de Apps Script que usan Matrículas y Calificaciones (termina en /exec).
+const API_URL = 'https://script.google.com/macros/s/AKfycbzSocYjhrj1F0wvNecAnGeepxsP_jie58658PL-jnQXtiVqqAT7283HpXWRs7HOWkNJ/exec';
+let pdfText = '', fileName = '', data = null, tab = 'res';
+async function api(payload) {
+  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify(Object.assign({ clave: CPC.clave() }, payload)) });
+  const j = await r.json();
+  if (j.error) throw { message: j.error };
+  return j;
+}
+// Pide a Gemini (a través del Apps Script). rapido = modelo más barato para tareas cortas.
+const sample = async (prompt, opts) => ({ text: (await api({ action: 'estudio_ia', prompt, rapido: !!(opts && opts.modelTier === 'quick') })).text });
+
+if (window.pdfjsLib) pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+function setStatus(t, err) { $('status').textContent = t; $('status').className = 'status' + (err ? ' err' : ''); }
+function prog(p) { $('prog').style.width = p + '%'; }
+
+// ---------- PDF ----------
+async function readPdf(file) {
+  fileName = file.name; $('fname').textContent = 'Leyendo ' + file.name + '…';
+  try {
+    const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+    let out = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const pg = await doc.getPage(i); const tc = await pg.getTextContent();
+      out.push(tc.items.map(x => x.str).join(' '));
+    }
+    pdfText = out.join('\n\n').replace(/[ \t]+/g, ' ').trim();
+    if (pdfText.length < 80) { $('fname').textContent = file.name + ' · casi no tiene texto (¿es una imagen?). Pega el temario en Notas extra.'; }
+    else { $('fname').textContent = file.name + ' · ' + doc.numPages + ' págs. leídas ✓'; detect(); }
+  } catch (e) { pdfText = ''; $('fname').textContent = 'No pude leer ese PDF. Prueba con otro o pega el texto en Notas extra.'; }
+}
+async function detect() {
+  const ids = ['precio','inicio','cupos','contacto']; ids.forEach(i => $(i).value = '');
+  $('auto').textContent = 'Buscando precio, fecha y datos clave en el PDF…';
+  try {
+    const r = await sample(`Del siguiente texto de un PDF de un curso, extrae datos. Responde SOLO JSON: {"precio":"","inicio":"","modalidad":"","cupos":"","contacto":""}. precio: valor(es) y formas de pago tal como aparecen; inicio: fecha de inicio y horario; modalidad: exactamente una de "Online en vivo", "Presencial", "Híbrido", "Grabado / asincrónico" o ""; cupos: cupos, preventa o fecha límite; contacto: WhatsApp, teléfono o link. Deja "" lo que no aparezca. No inventes.\nTEXTO:\n"""${pdfText.slice(0, 30000)}"""`, { modelTier: 'quick' });
+    const d = parseJSON(r.text), found = [];
+    ids.forEach(i => { if (d[i]) { $(i).value = d[i]; found.push($(i).previousElementSibling.textContent.toLowerCase()); } });
+    if (d.modalidad && [...$('modal').options].some(o => o.value === d.modalidad)) { $('modal').value = d.modalidad; found.push('modalidad'); }
+    $('auto').textContent = found.length ? 'Detectado en el PDF: ' + found.join(', ') + '. Revisa y corrige si hace falta.' : 'No encontré precio ni fecha en el PDF; complétalos si quieres que aparezcan.';
+  } catch (e) { $('auto').textContent = 'No pude leer los datos automáticamente; Gemini igual los buscará en el PDF al generar.'; }
+}
+const drop = $('drop');
+drop.onclick = () => $('pdf').click();
+drop.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('pdf').click(); } };
+$('pdf').onchange = e => e.target.files[0] && readPdf(e.target.files[0]);
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('on'); }));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('on'); }));
+drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f && /pdf$/i.test(f.type || f.name)) readPdf(f); });
+
+// ---------- Prompts ----------
+function brief() {
+  return `MARCA: Ceprocenter, centro de formación profesional en neurodesarrollo, psicología y educación, en Guayaquil, Ecuador. Público típico: psicólogos, docentes, terapeutas, psicopedagogos, estudiantes y padres. Vende diplomados y cursos; cierra ventas por WhatsApp con asesores comerciales.
+DATOS DEL CURSO indicados por el equipo (si un dato dice 'no indicado', búscalo en el PDF y úsalo tal cual; si hay diferencia, mandan estos datos del equipo):
+- Precio: ${$('precio').value || 'no indicado'}
+- Inicio: ${$('inicio').value || 'no indicado'}
+- Modalidad: ${$('modal').value || 'no indicado'}
+- Cupos/urgencia: ${$('cupos').value || 'no indicado'}
+- Contacto/CTA: ${$('contacto').value || 'no indicado'}
+- Tono deseado: ${$('tono').value}
+- Notas: ${$('extra').value || 'ninguna'}
+TEXTO DEL PDF DEL CURSO:
+"""${pdfText.slice(0, 45000)}"""
+
+REGLAS: Español neutro latinoamericano, natural (tuteo), sin sonar a IA, sin exceso de emojis (máx. 2-3 por pieza). Usa SOLO datos reales del PDF o del equipo. Nunca inventes testimonios, cifras de alumnos, resultados, avales ni credenciales. Si un dato (precio, fecha, docente) no está ni en el PDF ni en los datos del equipo, escribe [COMPLETAR: dato]. Responde ÚNICAMENTE con JSON válido, sin texto antes ni después, sin bloque de código.`;
+}
+const P1 = () => brief() + `
+Devuelve este JSON:
+{"curso":{"nombre":"","publico":["perfiles exactos"],"promesa":"transformación principal en 1 frase","beneficios":["5-7 beneficios concretos"],"modulos":["temas clave resumidos"],"docente":"","diferenciales":["3-4"]},
+"dolores":["5 dolores/deseos reales del público"],
+"objeciones":[{"objecion":"","respuesta":"respuesta breve para usar en venta"}],
+"copys":[{"canal":"","titulo":"","texto":""}]}
+En "objeciones" incluye 6 (precio, tiempo, ¿sirve para mí?, certificado, modalidad, ¿lo puedo ver después?). En "copys" incluye en este orden: Post de lanzamiento IG (caption largo con gancho, beneficios, datos y CTA), Carrusel IG (texto slide por slide, 7 slides, marcado "Slide 1:" etc.), Post de urgencia/últimos cupos, Post de autoridad del docente, Caption para reel, Email de lanzamiento (con asunto), Mensaje de difusión WhatsApp, Descripción para landing/brochure, Texto para destacado y link en bio, 5 hashtags + 5 variantes de titular.`;
+const P2 = () => brief() + `
+Devuelve este JSON:
+{"whatsapp":[{"momento":"","texto":""}],
+"historias":[{"dia":"Día 1","fase":"","objetivo":"","frames":[{"texto":"texto exacto en pantalla, corto","visual":"qué grabar o diseñar, plano o recurso","sticker":"encuesta/pregunta/cuenta regresiva/link/quiz con su texto, o vacío"}]}]}
+"whatsapp": guiones para los asesores comerciales: primer contacto a lead de anuncio, respuesta a "¿info?", envío de precio, seguimiento a las 24h, seguimiento a los 3 días, cierre con urgencia, respuesta a "lo voy a pensar", recuperación de lead frío, mensaje post-inscripción de bienvenida.
+"historias": secuencia de 7 días de historias de Instagram (expectativa → revelación → contenido de valor → objeciones → prueba/autoridad → urgencia → cierre), 4-6 frames por día, pensadas para producir con celular y Canva. Que el día use stickers interactivos para generar respuestas que los asesores puedan contactar.`;
+const P3 = () => brief() + `
+Devuelve este JSON:
+{"reels":[{"titulo":"","hook":"primeros 3 segundos, texto y frase","guion":"guion breve con tomas","formato":"talking head, b-roll, tendencia, entrevista al docente, etc."}],
+"ads":[{"angulo":"","texto_principal":"","titular":"","descripcion":"","creativo":"idea visual para el anuncio"}],
+"ideas_contenido":["10 ideas de posts/historias de valor relacionadas al tema del curso para nutrir al público"]}
+Incluye 5 reels y 4 anuncios de Meta Ads con ángulos distintos (dolor, aspiración, autoridad, urgencia).`;
+
+function parseJSON(t) {
+  t = t.trim().replace(/^```(json)?/i, '').replace(/```$/, '').trim();
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  return JSON.parse(t.slice(a, b + 1));
+}
+async function ask(prompt, label, pct) {
+  setStatus(label); prog(pct);
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await sample(prompt, { modelTier: 'default' });
+    try { return parseJSON(r.text); } catch (e) { if (attempt) throw { message: 'La respuesta llegó incompleta en: ' + label }; }
+  }
+}
+
+$('go').onclick = async () => {
+  if (!pdfText && !$('extra').value.trim()) return setStatus('Sube un PDF (o pega el temario en Notas extra).', true);
+  $('go').disabled = true; data = {};
+  try {
+    Object.assign(data, await ask(P1(), 'Analizando el curso y escribiendo copys… (1/3)', 15)); render();
+    Object.assign(data, await ask(P2(), 'Escribiendo guiones de WhatsApp e historias… (2/3)', 50)); render();
+    Object.assign(data, await ask(P3(), 'Ideando reels y anuncios… (3/3)', 80)); render();
+    prog(100); setStatus('Campaña lista. Revisa los [COMPLETAR] antes de publicar.');
+    await save();
+  } catch (e) {
+    const m = (e && e.message) || 'Algo falló al generar. Revisa tu conexión e intenta otra vez.';
+    setStatus(m, true); render();
+  } finally { $('go').disabled = false; setTimeout(() => prog(0), 1500); }
+};
+
+// ---------- Render ----------
+function copyBtn(getText, label = 'Copiar') {
+  const b = el('button', 'cp', label);
+  b.onclick = async () => { try { await navigator.clipboard.writeText(getText()); b.textContent = 'Copiado ✓'; } catch { b.textContent = 'Selecciona y copia'; } setTimeout(() => b.textContent = label, 1600); };
+  return b;
+}
+function piece(tag, title, text) {
+  const p = el('div', 'piece'), hd = el('div', 'hd'), l = el('div');
+  if (tag) l.append(el('div', 'tag', tag));
+  if (title) l.append(el('h3', null, title));
+  hd.append(l, copyBtn(() => (title ? title + '\n\n' : '') + text));
+  p.append(hd, el('pre', null, text)); return p;
+}
+function list(title, arr) { const d = el('div'); d.append(el('h3', null, title)); const u = el('ul'); (arr || []).forEach(x => u.append(el('li', null, x))); d.append(u); return d; }
+function noData(o) { o.append(el('p', 'note', $('go').disabled ? 'Generando esta sección…' : 'Aún no hay contenido aquí.')); }
+
+function render() {
+  const o = $('out'); o.replaceChildren();
+  if (!data) return;
+  if (tab === 'res') {
+    const c = data.curso; if (!c) return noData(o);
+    o.append(el('h2', 'sec', c.nombre || 'Curso'));
+    if (c.promesa) o.append(piece('Promesa principal', '', c.promesa));
+    const kv = el('div', 'kv'); kv.append(list('Público', c.publico), list('Beneficios', c.beneficios), list('Temas clave', c.modulos), list('Diferenciales', c.diferenciales)); o.append(kv);
+    if (c.docente) o.append(el('p', null, 'Docente: ' + c.docente));
+    o.append(el('h2', 'sec', 'Dolores y deseos del público')); const u = el('ul'); (data.dolores || []).forEach(x => u.append(el('li', null, x))); o.append(u);
+    o.append(el('h2', 'sec', 'Objeciones y cómo responderlas'));
+    (data.objeciones || []).forEach(x => o.append(piece('Objeción', x.objecion, x.respuesta)));
+  }
+  if (tab === 'copys') {
+    if (!data.copys) return noData(o);
+    const bar = el('div', 'bar'); bar.append(copyBtn(() => data.copys.map(c => '## ' + c.canal + (c.titulo ? ' — ' + c.titulo : '') + '\n' + c.texto).join('\n\n'), 'Copiar todos')); o.append(bar);
+    data.copys.forEach(c => o.append(piece(c.canal, c.titulo, c.texto)));
+  }
+  if (tab === 'ws') {
+    if (!data.whatsapp) return noData(o);
+    o.append(el('p', 'note', 'Guiones para que los asesores los adapten; personaliza el nombre del lead antes de enviar.'));
+    data.whatsapp.forEach(w => o.append(piece('WhatsApp', w.momento, w.texto)));
+  }
+  if (tab === 'hist') {
+    if (!data.historias) return noData(o);
+    data.historias.forEach(d => {
+      const box = el('section', 'day');
+      box.append(el('h3', null, (d.dia || '') + (d.fase ? ' · ' + d.fase : '')), el('p', null, d.objetivo || ''));
+      const rail = el('div', 'rail');
+      (d.frames || []).forEach((f, i) => {
+        const ph = el('div', 'ph');
+        ph.append(el('div', 'n', 'Historia ' + (i + 1)), el('div', 't', f.texto), el('div', 'v', f.visual));
+        if (f.sticker) ph.append(el('div', 's', f.sticker));
+        ph.append(copyBtn(() => `${d.dia} · Historia ${i + 1}\nTexto: ${f.texto}\nVisual: ${f.visual}${f.sticker ? '\nSticker: ' + f.sticker : ''}`));
+        rail.append(ph);
+      });
+      box.append(rail); o.append(box);
+    });
+  }
+  if (tab === 'reels') {
+    if (!data.reels && !data.ads) return noData(o);
+    o.append(el('h2', 'sec', 'Reels'));
+    (data.reels || []).forEach(r => o.append(piece(r.formato, r.titulo, 'HOOK: ' + r.hook + '\n\n' + r.guion)));
+    o.append(el('h2', 'sec', 'Anuncios Meta Ads'));
+    (data.ads || []).forEach(a => o.append(piece('Ángulo: ' + a.angulo, a.titular, a.texto_principal + '\n\nDescripción: ' + a.descripcion + '\nCreativo: ' + a.creativo)));
+    if (data.ideas_contenido) { o.append(el('h2', 'sec', 'Ideas de contenido de valor')); o.append(piece('', '', data.ideas_contenido.map((x, i) => (i + 1) + '. ' + x).join('\n'))); }
+  }
+}
+$('tabs').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  tab = b.dataset.t; [...$('tabs').children].forEach(x => x.setAttribute('aria-selected', x === b));
+  render();
+};
+
+// ---------- Campañas compartidas (Google Sheet) ----------
+async function save() {
+  try { await api({ action: 'estudio_guardar', curso: (data.curso && data.curso.nombre) || fileName || 'Curso', datos: data }); setStatus('Campaña lista y guardada para todo el equipo. Revisa los [COMPLETAR] antes de publicar.'); }
+  catch (e) { setStatus('La campaña se generó pero no se pudo guardar: ' + e.message, true); }
+  showHist();
+}
+async function showHist() {
+  let h = [];
+  try { h = (await api({ action: 'estudio_listar' })).campanas || []; } catch (e) { return; }
+  $('histBox').hidden = !h.length; const box = $('hist'); box.replaceChildren();
+  h.forEach(x => {
+    const b = el('button', 'ghost', x.curso + ' · ' + x.fecha);
+    b.onclick = async () => {
+      setStatus('Abriendo ' + x.curso + '…');
+      try { data = (await api({ action: 'estudio_obtener', id: x.id })).datos; render(); setStatus('Abriste: ' + x.curso); }
+      catch (e) { setStatus('No se pudo abrir: ' + e.message, true); }
+    };
+    box.append(b);
+  });
+}
+CPC.asegurarSesion(API_URL).then(showHist);
+}
+</script>
+</body>
+</html>
