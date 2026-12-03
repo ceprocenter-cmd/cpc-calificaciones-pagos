@@ -1831,6 +1831,15 @@ window.eliminarTarea = async function(id){
   TAREAS = await apiGet('TareasPendientes').catch(()=>[]);
   renderTareas();
 };
+// Las tareas automáticas de certificados traen la nómina en varias líneas: se muestra el resumen
+// y la lista de estudiantes se despliega con un clic.
+function observacionTareaHtml(obs){
+  const esc = x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  const lineas = String(obs||'').split('\n').filter(l=>l.trim());
+  if(!lineas.length) return '—';
+  if(lineas.length===1) return esc(lineas[0]);
+  return `${esc(lineas[0])}<details style="margin-top:4px;"><summary style="cursor:pointer;color:var(--accent-dark);font-weight:700;">Ver nómina (${lineas.length-1})</summary>${lineas.slice(1).map(esc).join('<br>')}</details>`;
+}
 function renderTareas(){
   const filtroAsignado = document.getElementById('tp_filtro_asignado').value;
   const ocultarCompletadas = document.getElementById('tp_ocultar_completadas').checked;
@@ -1858,7 +1867,7 @@ function renderTareas(){
       <td style="white-space:normal;max-width:220px;">${t.tarea}</td>
       <td>${t.fechaLimite ? fechaCorta(t.fechaLimite) : '—'}</td>
       <td>${estadoHtml}</td>
-      <td style="white-space:normal;max-width:200px;">${t.observacion||'—'}</td>
+      <td style="white-space:normal;max-width:260px;">${observacionTareaHtml(t.observacion)}</td>
       <td>
         ${t.completada?'':`<button class="btn btn-ghost btn-sm" onclick="marcarTareaCompletada('${t.id}')">✓ Completada</button>`}
         <button class="btn btn-ghost btn-sm" onclick="eliminarTarea('${t.id}')">Eliminar</button>
