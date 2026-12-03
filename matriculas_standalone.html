@@ -425,7 +425,7 @@
           <div class="field"><label>Enviar solo a deudores de un módulo</label><select id="cxc_modulo_recordatorio"><option value="">Selecciona un módulo</option></select></div>
           <div class="field" style="margin-bottom:0;"><button class="btn btn-primary btn-sm" id="btn_enviar_recordatorio_modulo" style="width:100%;">📧 Enviar Recordatorio de este Módulo</button></div>
         </div>
-        <p class="hint" style="margin-top:6px;margin-bottom:16px;">Elige un curso arriba, luego un módulo aquí, y este botón le escribe solo a quienes tienen ese módulo como su próximo pago pendiente (respeta el filtro de asesor). A quien ya no debe ese módulo específico no se le envía nada.</p>
+        <p class="hint" style="margin-top:6px;margin-bottom:16px;">Elige un curso arriba, luego un módulo aquí, y este botón le escribe a todos los que deben ese módulo (respeta el filtro de asesor). Si además deben un módulo anterior, el correo les detalla todo lo pendiente hasta ese módulo. Al terminar te muestra a quién le llegó y a quién no (sin correo, correo mal escrito o límite diario de Google).</p>
         <div class="table-scroll">
           <table><thead><tr id="cxc_head"></tr></thead><tbody id="cxc_body"></tbody></table>
         </div>
@@ -2083,7 +2083,8 @@ window.enviarAvisoCobroFila = async function(curso, estudiante){
   showToast('Enviando correo...');
   try{
     const r = await apiEnviarAvisoCobroEstudiante(curso, estudiante);
-    showToast(r.mensaje || (r.enviado ? 'Correo enviado.' : 'No se envió el correo.'));
+    if(r.enviado) showToast(r.mensaje || 'Correo enviado.');
+    else alert(r.mensaje || 'No se envió el correo.');
   }catch(e){ showToast('Error al enviar: '+e.message); }
 };
 document.getElementById('cxc_curso').addEventListener('change', ()=>{
@@ -2103,7 +2104,8 @@ document.getElementById('btn_enviar_recordatorio_modulo').addEventListener('clic
   showToast('Enviando recordatorio del módulo, espera un momento...');
   try{
     const r = await apiEnviarAvisosCobroCursoModulo(curso, modulo, asesor);
-    showToast(r.mensaje || 'Recordatorio procesado.');
+    // Resumen completo: a quién le llegó, quién no tiene correo y a quién no se pudo enviar.
+    alert(r.mensaje || 'Recordatorio procesado.');
   }catch(e){ showToast('Error al enviar el recordatorio: '+e.message); }
 });
 function renderCXC(){
