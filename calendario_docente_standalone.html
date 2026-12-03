@@ -69,7 +69,11 @@
   .doc-table{width:100%;border-collapse:collapse;margin-top:14px;table-layout:fixed;}
   .doc-table th{background:var(--panel-2);text-align:left;padding:8px 10px;font-size:11px;text-transform:uppercase;color:var(--text-dim);}
   .doc-table td{padding:8px 10px;border-bottom:1px solid var(--line);font-size:13.5px;word-wrap:break-word;overflow-wrap:break-word;}
-  .mensual-header{font-family:'Quicksand',sans-serif;font-weight:700;font-size:20px;margin-bottom:12px;}
+  .mensual-header{font-family:'Quicksand',sans-serif;font-weight:700;font-size:20px;margin:0;min-width:180px;text-align:center;}
+  .mensual-nav{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:12px;}
+  .mensual-flecha{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:26px;line-height:1;font-weight:700;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0 0 3px;}
+  .mensual-flecha:hover{background:var(--accent);border-color:var(--accent);color:#1A2E0A;}
+  @media print{ .mensual-flecha{display:none !important;} }
   .mensual-dias-header{display:grid;grid-template-columns:repeat(7,1fr);border-radius:10px 10px 0 0;overflow:hidden;}
   .mensual-dia-nombre{background:var(--text);color:#fff;text-align:center;padding:8px 4px;font-family:'Quicksand',sans-serif;font-weight:700;font-size:11.5px;text-transform:uppercase;letter-spacing:0.04em;}
   .mensual-grid{display:grid;grid-template-columns:repeat(7,1fr);border:1px solid var(--line);border-top:none;border-radius:0 0 10px 10px;overflow:hidden;}
@@ -186,7 +190,11 @@
           <button class="btn btn-ghost btn-sm" id="btn_imprimir_mensual">Imprimir / Guardar PDF</button>
         </div>
         <div id="grid_mensual_wrap">
-          <div class="mensual-header" id="mensual_titulo"></div>
+          <div class="mensual-nav">
+            <button type="button" class="mensual-flecha" id="btn_mes_anterior" title="Mes anterior" aria-label="Mes anterior">&#8249;</button>
+            <div class="mensual-header" id="mensual_titulo"></div>
+            <button type="button" class="mensual-flecha" id="btn_mes_siguiente" title="Mes siguiente" aria-label="Mes siguiente">&#8250;</button>
+          </div>
           <div class="mensual-dias-header" id="mensual_dias_header"></div>
           <div class="mensual-grid" id="mensual_grid"></div>
         </div>
@@ -1158,6 +1166,7 @@ function inicializarSelectMensual(){
   const anioActual = new Date().getFullYear();
   const anios = new Set([anioActual, anioActual+1]);
   CALENDARIO.forEach(c=>{ if(c.fechaInicio) anios.add(Number(c.fechaInicio.slice(0,4))); });
+  if(prevAnio) anios.add(Number(prevAnio)); // conserva el año al que se llegó con las flechas
   const listaAnios = [...anios].filter(Boolean).sort((a,b)=>a-b);
   selAnio.innerHTML = listaAnios.map(a=>`<option value="${a}">${a}</option>`).join('');
   if(!MENSUAL_INICIALIZADO){
@@ -1253,6 +1262,27 @@ window.irARegistrarSesionEnFecha = function(fechaStr){
 };
 document.getElementById('mensual_mes').addEventListener('change', renderVistaMensual);
 document.getElementById('mensual_anio').addEventListener('change', renderVistaMensual);
+// Flechas ‹ › para pasar de mes (cruzan de año: diciembre → enero y al revés).
+function moverMesMensual(paso){
+  const selMes = document.getElementById('mensual_mes');
+  const selAnio = document.getElementById('mensual_anio');
+  let mes = Number(selMes.value) + paso;
+  let anio = Number(selAnio.value);
+  if(mes < 0){ mes = 11; anio--; }
+  if(mes > 11){ mes = 0; anio++; }
+  // Si ese año todavía no está en la lista, se agrega para poder seleccionarlo.
+  if(![...selAnio.options].some(o=>Number(o.value)===anio)){
+    const opt = document.createElement('option');
+    opt.value = String(anio); opt.textContent = String(anio);
+    const despues = [...selAnio.options].find(o=>Number(o.value)>anio);
+    selAnio.insertBefore(opt, despues || null);
+  }
+  selMes.value = String(mes);
+  selAnio.value = String(anio);
+  renderVistaMensual();
+}
+document.getElementById('btn_mes_anterior').addEventListener('click', ()=>moverMesMensual(-1));
+document.getElementById('btn_mes_siguiente').addEventListener('click', ()=>moverMesMensual(1));
 document.getElementById('btn_imprimir_mensual').addEventListener('click', ()=>{
   const html = `
     <div class="doc-header">
