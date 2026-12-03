@@ -70,6 +70,11 @@
   .setup-banner{background:var(--warn-soft);border:1px solid var(--warn);border-radius:var(--radius);padding:16px 18px;margin-bottom:20px;}
   .setup-banner h3{margin:0 0 8px;color:var(--warn);font-size:16px;}
   .setup-banner input{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);margin:8px 0;font-family:'Nunito',sans-serif;font-size:13px;}
+  .cat-filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;}
+  .cat-pill{display:flex;align-items:center;gap:8px;font-family:'Quicksand',sans-serif;font-weight:700;font-size:13.5px;padding:9px 16px;border-radius:11px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);cursor:pointer;}
+  .cat-pill:hover{border-color:var(--accent);}
+  .cat-pill.active{background:var(--accent);color:#1A2E0A;border-color:var(--accent);}
+  .cat-pill .cat-count{background:rgba(0,0,0,0.10);border-radius:20px;padding:2px 8px;font-size:11.5px;}
   .curso-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-bottom:20px;}
   .curso-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px;cursor:pointer;transition:border-color 0.15s;}
   .curso-card:hover{border-color:var(--accent);}
@@ -137,6 +142,7 @@
     <div class="panel">
       <h2>Selecciona un Curso</h2>
       <p class="hint">Elige un curso para registrar y ver sus calificaciones, o crea uno nuevo cargando su nómina.</p>
+      <div class="cat-filtros" id="categorias_cursos"></div>
       <div class="curso-grid" id="curso_grid"></div>
       <div class="empty" id="curso_grid_empty" style="display:none;">Aún no has cargado ningún curso.</div>
       <div id="cursos_finalizados_wrap" style="display:none;margin-bottom:10px;">
@@ -739,8 +745,40 @@ function tarjetaCurso(c){
     <div class="meta">${estudiantes} estudiante${estudiantes!==1?'s':''} · ${evaluados} con notas${fin?' · 🏁 Finalizado':''}</div>
   </div>`;
 }
+// ---------- FILTRO POR TIPO DE CURSO (igual que en Matrículas: según cómo empieza el nombre) ----------
+const CATEGORIAS_CURSO = [
+  {prefix:'Diplomado', label:'Diplomados'},
+  {prefix:'Seminario', label:'Seminarios'},
+  {prefix:'Entrenamiento', label:'Entrenamientos'},
+  {prefix:'Masterclass', label:'Masterclass'}
+];
+function categoriaDe(curso){
+  const c = String(curso||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  for(const cat of CATEGORIAS_CURSO){ if(c.startsWith(cat.prefix.toLowerCase())) return cat.label; }
+  return 'Otros';
+}
+let CATEGORIA_ACTIVA = 'Todos';
+try{ CATEGORIA_ACTIVA = localStorage.getItem('cepro_control_categoria') || 'Todos'; }catch(e){}
+function renderCategoriasCursos(cursos){
+  const conteo = {};
+  cursos.forEach(c=>{ const cat = categoriaDe(c); conteo[cat] = (conteo[cat]||0)+1; });
+  // Diplomados, Seminarios y Entrenamientos siempre; Masterclass y Otros solo si hay alguno.
+  const cats = ['Todos','Diplomados','Seminarios','Entrenamientos'].concat(['Masterclass','Otros'].filter(c=>conteo[c]));
+  if(!cats.includes(CATEGORIA_ACTIVA)) CATEGORIA_ACTIVA = 'Todos';
+  document.getElementById('categorias_cursos').innerHTML = cats.map(cat=>{
+    const n = cat==='Todos' ? cursos.length : (conteo[cat]||0);
+    return `<button class="cat-pill${cat===CATEGORIA_ACTIVA?' active':''}" onclick="seleccionarCategoriaCurso('${cat}')">${cat} <span class="cat-count">${n}</span></button>`;
+  }).join('');
+}
+window.seleccionarCategoriaCurso = function(cat){
+  CATEGORIA_ACTIVA = cat;
+  try{ localStorage.setItem('cepro_control_categoria', cat); }catch(e){}
+  renderCursoGrid();
+};
 function renderCursoGrid(){
-  const cursos = cursosUnicos();
+  const todosLosCursos = cursosUnicos().filter(c=>!cursoFinalizado(c));
+  renderCategoriasCursos(todosLosCursos);
+  const cursos = cursosUnicos().filter(c=>CATEGORIA_ACTIVA==='Todos' || categoriaDe(c)===CATEGORIA_ACTIVA);
   const activos = cursos.filter(c=>!cursoFinalizado(c));
   const finalizados = cursos.filter(c=>cursoFinalizado(c));
   const grid = document.getElementById('curso_grid');
@@ -748,8 +786,8 @@ function renderCursoGrid(){
   const finWrap = document.getElementById('cursos_finalizados_wrap');
   const finGrid = document.getElementById('curso_grid_finalizados');
   grid.innerHTML = activos.map(tarjetaCurso).join('');
-  if(cursos.length===0){ empty.textContent='Aún no has cargado ningún curso.'; empty.style.display='block'; }
-  else if(activos.length===0){ empty.textContent='No hay cursos en marcha — todos están finalizados.'; empty.style.display='block'; }
+  if(cursosUnicos().length===0){ empty.textContent='Aún no has cargado ningún curso.'; empty.style.display='block'; }
+  else if(activos.length===0){ empty.textContent = CATEGORIA_ACTIVA==='Todos' ? 'No hay cursos en marcha — todos están finalizados.' : `No hay ${CATEGORIA_ACTIVA.toLowerCase()} en marcha.`; empty.style.display='block'; }
   else empty.style.display='none';
   if(finalizados.length===0){ finWrap.style.display='none'; return; }
   finWrap.style.display='block';
