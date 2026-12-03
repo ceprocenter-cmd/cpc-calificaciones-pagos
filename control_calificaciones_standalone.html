@@ -360,6 +360,32 @@
       </div>
     </div>
     <div id="tab-certificados" style="display:none;">
+      <div class="panel" id="panel_cert_subidos">
+        <h2>Certificados Subidos <span id="cs_contador" style="font-weight:400;color:var(--text-dim);font-size:14px;"></span></h2>
+        <p class="hint">Sube aquí los PDF que salen de Canva (uno por persona o un solo PDF con todas las páginas). Cada certificado se renombra solo con el nombre de la persona que aparece adentro; revisa la lista antes de subir. Se pueden subir todos, pero al descargar <b>solo salen los de quienes aprobaron</b>, listos para Moodle o Drive.</p>
+        <div class="grid cols3">
+          <div class="field"><label>Certificado de</label><select id="cs_tipo"></select></div>
+          <div class="field"><label>Subir certificados (PDF)</label><input type="file" id="cs_archivos" accept="application/pdf,.pdf" multiple></div>
+        </div>
+        <div id="cs_revision" style="display:none;margin-top:14px;">
+          <p class="hint" id="cs_revision_hint" style="margin-bottom:8px;"></p>
+          <div class="table-scroll">
+            <table><thead><tr><th>Archivo original</th><th>Persona en el certificado</th><th>Se guardará como</th><th>Estado</th></tr></thead><tbody id="cs_revision_body"></tbody></table>
+          </div>
+          <div class="actions">
+            <button class="btn btn-primary btn-sm" id="cs_btn_subir">⬆ Subir certificados</button>
+            <button class="btn btn-ghost btn-sm" id="cs_btn_cancelar">Cancelar</button>
+          </div>
+        </div>
+        <div id="cs_resumen" class="hint" style="margin-top:16px;"></div>
+        <div class="actions" style="margin-top:6px;margin-bottom:12px;">
+          <button class="btn btn-primary btn-sm" id="cs_btn_zip">📦 Descargar aprobados (ZIP)</button>
+          <button class="btn btn-ghost btn-sm" id="cs_btn_recargar">↻ Actualizar lista</button>
+        </div>
+        <div class="table-scroll">
+          <table><thead><tr><th>Estudiante</th><th>Archivo</th><th>Fecha de carga</th><th>Estado</th><th></th></tr></thead><tbody id="cs_lista"></tbody></table>
+        </div>
+      </div>
       <div class="panel">
         <h2>Generar Certificados</h2>
         <p class="hint">Elige <b>Nómina General</b> para sacar a todos los estudiantes activos del curso, o un <b>módulo</b> para sacar solo a quienes lo aprobaron. La fecha de cada módulo se toma de Facilitadores; puedes corregirla aquí antes de generar.</p>
@@ -678,22 +704,9 @@ async function initApp(){
     document.getElementById('setup_banner').style.display='block';
   }
 }
-// Al recargar el navegador, vuelve al curso y a la pestaña donde estabas en vez de
-// siempre mandarte a la pantalla de selección de cursos.
 function restaurarVistaGuardada(){
-  let curso = '';
-  try{ curso = localStorage.getItem('cepro_control_ultimo_curso') || ''; }catch(e){}
-  if(curso && cursosUnicos().includes(curso) && !cursoFinalizado(curso)){
-    abrirCurso(curso);
-    let pestana = '';
-    try{ pestana = localStorage.getItem('cepro_control_ultima_pestana') || ''; }catch(e){}
-    if(pestana){
-      const tab = document.querySelector(`.tab[data-tab="${pestana}"]`);
-      if(tab) tab.click();
-    }
-  }else{
-    mostrarHome();
-  }
+  // La página siempre arranca en la pantalla de inicio para escoger el curso.
+  mostrarHome();
 }
 // ---------- VISTA HOME (SELECCIONAR CURSO) ----------
 function mostrarHome(){
@@ -939,6 +952,9 @@ function renderAllCurso(){
   poblarSelectEstudiantes();
   cargarConfigCertificado();
   poblarSelectCertModulo();
+  // Certificados subidos: al cambiar de curso se vuelve a leer la lista; si es el mismo curso solo se redibuja.
+  if(document.getElementById("tab-certificados").style.display!=="none") cargarCertificadosSubidos(false);
+  else poblarSelectCsTipo();
   renderTickerCurso();
   renderReporteCurso();
   renderHistorialCurso();
@@ -2548,6 +2564,269 @@ document.getElementById('btn_pdf_honor').addEventListener('click', ()=>{
 });
 document.getElementById('c_fecha').valueAsDate = new Date();
 initApp();
+// ---------- CERTIFICADOS SUBIDOS (subir, renombrar y descargar solo aprobados) ----------
+// Los PDF se guardan en Google Drive a través del Apps Script (carpeta "Ceprocenter - Certificados").
+// Se pueden subir los de todos, pero la descarga solo entrega los de quienes aprobaron.
+const CS_DIPLOMA = '__DIPLOMA_FINAL__';
+let CS_LISTA = [];          // certificados ya subidos del curso actual
+let CS_PENDIENTES = [];     // certificados leídos del computador, esperando revisión
+let CS_CURSO_CARGADO = null;
+function csEsc(t){ return String(t==null?'':t).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function csEtiquetaTipo(tipo){
+  if(tipo===CS_DIPLOMA) return 'Diploma final';
+  if(tipo===CERT_NOMINA_GENERAL) return 'Nómina general (asistencia)';
+  return tipo;
+}
+// ¿Esta persona tiene derecho a descargar este certificado?
+function csAprobo(estudiante, tipo){
+  if(!estudiante || estaDadoDeBaja(estudiante)) return false;
+  if(tipo===CS_DIPLOMA) return cumpleAprobacionFinal(estudiante);
+  if(tipo===CERT_NOMINA_GENERAL) return true; // certificado de asistencia: todos los activos
+  return cumpleAprobacionModulo(estudiante, tipo);
+}
+function csNombreArchivo(estudiante){
+  return String(estudiante).replace(/[\\/:*?"<>|#%&{}$!'@+`=]/g,'').replace(/\s+/g,' ').trim() + '.pdf';
+}
+function csFecha(f){
+  if(!f) return '—';
+  const d = new Date(f);
+  if(isNaN(d)) return String(f);
+  return d.toLocaleDateString('es-EC',{day:'2-digit',month:'2-digit',year:'numeric'}) + ' ' + d.toLocaleTimeString('es-EC',{hour:'2-digit',minute:'2-digit'});
+}
+async function csApi(action, extra){
+  const res = await fetch(API_URL, {
+    method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body: JSON.stringify({action, clave: CPC.clave(), ...extra})
+  });
+  const json = await res.json();
+  if(json && json.error) throw new Error(json.error);
+  return json;
+}
+function poblarSelectCsTipo(){
+  const sel = document.getElementById('cs_tipo');
+  const prev = sel.value;
+  sel.innerHTML = modulosDelCurso().map(m=>`<option value="${csEsc(m)}">${csEsc(m)}</option>`).join('')
+    + `<option value="${CS_DIPLOMA}">🎓 Diploma final</option>`
+    + `<option value="${CERT_NOMINA_GENERAL}">📋 Nómina general (asistencia)</option>`;
+  if(prev && [...sel.options].some(o=>o.value===prev)) sel.value = prev;
+}
+async function cargarCertificadosSubidos(forzar){
+  if(!CURSO_ACTUAL) return;
+  poblarSelectCsTipo();
+  if(!forzar && CS_CURSO_CARGADO===CURSO_ACTUAL){ renderCertificadosSubidos(); return; }
+  document.getElementById('cs_lista').innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-dim);">Cargando certificados...</td></tr>';
+  try{
+    const r = await csApi('cert_listar', {curso: CURSO_ACTUAL});
+    CS_LISTA = Array.isArray(r.certificados) ? r.certificados : [];
+    CS_CURSO_CARGADO = CURSO_ACTUAL;
+  }catch(e){
+    CS_LISTA = [];
+    document.getElementById('cs_lista').innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--danger);white-space:normal;">No se pudo leer los certificados: ${csEsc(e.message)}<br>Revisa que hayas pegado en el Apps Script el bloque de Certificados.</td></tr>`;
+    return;
+  }
+  renderCertificadosSubidos();
+}
+function renderCertificadosSubidos(){
+  const tipo = document.getElementById('cs_tipo').value;
+  const lista = CS_LISTA.filter(c=>c.tipo===tipo).sort((a,b)=>String(a.estudiante).localeCompare(String(b.estudiante)));
+  const aprobados = lista.filter(c=>csAprobo(c.estudiante, tipo));
+  // Quienes aprobaron pero todavía no tienen su certificado subido
+  const conCert = new Set(lista.map(c=>c.estudiante));
+  const faltan = estudiantesActivosDelCurso().filter(e=>csAprobo(e, tipo) && !conCert.has(e));
+  document.getElementById('cs_contador').textContent = `(${lista.length} subidos · ${aprobados.length} para descargar)`;
+  document.getElementById('cs_resumen').innerHTML = `<b>${csEtiquetaTipo(tipo)}:</b> ${lista.length} certificado(s) subido(s), ${aprobados.length} de personas que aprobaron.`
+    + (faltan.length ? `<br>⚠ Aprobaron pero no tienen certificado subido: ${faltan.map(csEsc).join(', ')}.` : '');
+  const esAdmin = CPC.esAdmin();
+  document.getElementById('cs_lista').innerHTML = lista.map(c=>{
+    const ok = csAprobo(c.estudiante, tipo);
+    const estado = ok ? '<span class="pill ok">Aprobado</span>' : (estaDadoDeBaja(c.estudiante) ? '<span class="pill na">No continuó</span>' : '<span class="pill fail">No aprobó</span>');
+    return `<tr>
+      <td>${csEsc(c.estudiante)}</td>
+      <td>${csEsc(c.archivo)}</td>
+      <td>${csFecha(c.fechaCarga)}</td>
+      <td>${estado}</td>
+      <td style="text-align:right;">
+        ${ok ? `<button class="btn btn-ghost btn-sm" onclick="csDescargarUno('${c.id}')">Descargar</button>` : ''}
+        ${esAdmin ? `<button class="btn btn-ghost btn-sm" onclick="csEliminar('${c.id}')">Eliminar</button>` : ''}
+      </td></tr>`;
+  }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--text-dim);">Todavía no hay certificados subidos de este tipo.</td></tr>';
+}
+document.getElementById('cs_tipo').addEventListener('change', ()=>{ renderCertificadosSubidos(); if(CS_PENDIENTES.length) renderRevisionCs(); });
+document.getElementById('cs_btn_recargar').addEventListener('click', ()=>cargarCertificadosSubidos(true));
+document.querySelector('.tab[data-tab="certificados"]').addEventListener('click', ()=>cargarCertificadosSubidos(false));
+
+// --- Lectura de los PDF en el navegador (para detectar el nombre y separar páginas) ---
+function csCargarScript(src){
+  return new Promise((resolve,reject)=>{
+    if(document.querySelector(`script[src="${src}"]`)){ resolve(); return; }
+    const s = document.createElement('script'); s.src = src; s.onload = resolve; s.onerror = ()=>reject(new Error('No se pudo cargar '+src));
+    document.head.appendChild(s);
+  });
+}
+async function csLibrerias(){
+  await csCargarScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  await csCargarScript('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js');
+}
+function csTokens(t){ return normNombreCert(t).replace(/[^a-zñ ]/g,' ').split(' ').filter(p=>p.length>2); }
+// Busca, entre los estudiantes del curso, el que mejor coincide con el texto del certificado.
+function csDetectarEstudiante(texto){
+  const tokensTexto = new Set(csTokens(texto));
+  let mejor = null, mejorPuntos = 0, empate = false;
+  estudiantesDelCurso().forEach(est=>{
+    const tk = csTokens(est);
+    if(!tk.length) return;
+    const aciertos = tk.filter(t=>tokensTexto.has(t)).length;
+    const puntos = aciertos / tk.length + aciertos*0.01; // a igual proporción, gana el nombre más completo
+    if(puntos > mejorPuntos + 1e-9){ mejor = est; mejorPuntos = puntos; empate = false; }
+    else if(Math.abs(puntos-mejorPuntos) < 1e-9) empate = true;
+  });
+  return (mejor && mejorPuntos >= 0.6 && !empate) ? mejor : '';
+}
+// Lo que dice después de "Otorgado a" (solo para mostrarlo si no se reconoce a nadie)
+function csNombreLeido(texto){
+  const m = String(texto).replace(/\s+/g,' ').match(/otorgad[oa]\s*(?:a|al|a la)?\s*[:\-]?\s*(.{3,70})/i);
+  if(!m) return '';
+  return m[1].split(/\s+(?:por|en|quien|con|ha|del)\s+/i)[0].trim();
+}
+function csBase64DeBytes(bytes){
+  let bin = ''; const chunk = 0x8000;
+  for(let i=0;i<bytes.length;i+=chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i+chunk));
+  return btoa(bin);
+}
+document.getElementById('cs_archivos').addEventListener('change', async (ev)=>{
+  const archivos = [...ev.target.files];
+  if(!archivos.length) return;
+  showToast('Leyendo certificados...');
+  try{ await csLibrerias(); }catch(e){ showToast(e.message); return; }
+  CS_PENDIENTES = [];
+  for(const archivo of archivos){
+    try{
+      const bytes = new Uint8Array(await archivo.arrayBuffer());
+      const pdf = await pdfjsLib.getDocument({data: bytes.slice()}).promise;
+      // Un PDF con varias páginas (exportación de Canva) se separa: una página = un certificado.
+      const origen = pdf.numPages > 1 ? await PDFLib.PDFDocument.load(bytes) : null;
+      for(let p=1; p<=pdf.numPages; p++){
+        const page = await pdf.getPage(p);
+        const tc = await page.getTextContent();
+        const texto = tc.items.map(i=>i.str).join(' ');
+        let pdfBytes = bytes;
+        if(origen){
+          const nuevo = await PDFLib.PDFDocument.create();
+          const [copia] = await nuevo.copyPages(origen, [p-1]);
+          nuevo.addPage(copia);
+          pdfBytes = await nuevo.save();
+        }
+        CS_PENDIENTES.push({
+          origen: archivo.name + (pdf.numPages>1 ? ` (pág. ${p})` : ''),
+          estudiante: csDetectarEstudiante(texto),
+          leido: csNombreLeido(texto),
+          bytes: pdfBytes
+        });
+      }
+    }catch(e){
+      CS_PENDIENTES.push({origen: archivo.name, estudiante:'', leido:'', bytes:null, error:'No se pudo leer el PDF'});
+    }
+  }
+  ev.target.value = '';
+  renderRevisionCs();
+});
+function renderRevisionCs(){
+  const tipo = document.getElementById('cs_tipo').value;
+  const box = document.getElementById('cs_revision');
+  if(!CS_PENDIENTES.length){ box.style.display='none'; return; }
+  box.style.display='block';
+  const estudiantes = ordenarPorBaja(estudiantesDelCurso());
+  const sinNombre = CS_PENDIENTES.filter(p=>!p.estudiante && p.bytes).length;
+  document.getElementById('cs_revision_hint').innerHTML = `${CS_PENDIENTES.length} certificado(s) leído(s) para <b>${csEtiquetaTipo(tipo)}</b>.`
+    + (sinNombre ? ` ⚠ ${sinNombre} sin persona reconocida: elígela en la lista (si no la eliges, ese certificado no se sube).` : ' Revisa que cada nombre sea el correcto.');
+  document.getElementById('cs_revision_body').innerHTML = CS_PENDIENTES.map((p,i)=>{
+    if(p.error) return `<tr><td>${csEsc(p.origen)}</td><td colspan="3" style="color:var(--danger);">${p.error}</td></tr>`;
+    const opciones = '<option value="">— Elegir persona —</option>' + estudiantes.map(e=>`<option value="${csEsc(e)}" ${e===p.estudiante?'selected':''}>${csEsc(e)}${estaDadoDeBaja(e)?' — No continuó':''}</option>`).join('');
+    const estado = p.estudiante ? (csAprobo(p.estudiante, tipo) ? '<span class="pill ok">Aprobado</span>' : '<span class="pill fail">No aprobó</span>') : '';
+    return `<tr>
+      <td style="white-space:normal;max-width:220px;">${csEsc(p.origen)}${!p.estudiante && p.leido ? `<br><span style="font-size:11.5px;color:var(--text-dim);">Dice: "${csEsc(p.leido)}"</span>` : ''}</td>
+      <td><select onchange="csCambiarPersona(${i}, this.value)" style="max-width:260px;padding:6px;border-radius:7px;border:1px solid var(--line);">${opciones}</select></td>
+      <td>${p.estudiante ? csEsc(csNombreArchivo(p.estudiante)) : '—'}</td>
+      <td>${estado}</td></tr>`;
+  }).join('');
+}
+window.csCambiarPersona = function(i, valor){ CS_PENDIENTES[i].estudiante = valor; renderRevisionCs(); };
+document.getElementById('cs_btn_cancelar').addEventListener('click', ()=>{ CS_PENDIENTES = []; renderRevisionCs(); });
+document.getElementById('cs_btn_subir').addEventListener('click', async ()=>{
+  const tipo = document.getElementById('cs_tipo').value;
+  const listos = CS_PENDIENTES.filter(p=>p.bytes && p.estudiante);
+  if(!listos.length){ showToast('No hay certificados con persona asignada.'); return; }
+  const nombres = listos.map(p=>p.estudiante);
+  const repetidos = nombres.filter((n,i)=>nombres.indexOf(n)!==i);
+  if(repetidos.length && !confirm(`Hay más de un certificado para: ${[...new Set(repetidos)].join(', ')}. Solo quedará el último. ¿Continuar?`)) return;
+  const reemplazos = listos.filter(p=>CS_LISTA.some(c=>c.tipo===tipo && c.estudiante===p.estudiante)).length;
+  if(!confirm(`¿Subir ${listos.length} certificado(s) a "${csEtiquetaTipo(tipo)}"?${reemplazos?`\n${reemplazos} reemplazan a uno que ya estaba subido.`:''}`)) return;
+  const btn = document.getElementById('cs_btn_subir');
+  btn.disabled = true;
+  let ok = 0; const fallidos = [];
+  for(let i=0;i<listos.length;i++){
+    const p = listos[i];
+    btn.textContent = `Subiendo ${i+1} de ${listos.length}...`;
+    try{
+      await csApi('cert_subir', {curso: CURSO_ACTUAL, tipo, estudiante: p.estudiante, archivo: csNombreArchivo(p.estudiante), base64: csBase64DeBytes(p.bytes)});
+      ok++;
+    }catch(e){ fallidos.push(`${p.estudiante} (${e.message})`); }
+  }
+  btn.disabled = false; btn.textContent = '⬆ Subir certificados';
+  CS_PENDIENTES = CS_PENDIENTES.filter(p=>!(p.bytes && p.estudiante));
+  renderRevisionCs();
+  await cargarCertificadosSubidos(true);
+  if(fallidos.length) alert(`Se subieron ${ok}. No se pudieron subir:\n${fallidos.join('\n')}`);
+  else showToast(`${ok} certificado(s) subido(s).`);
+});
+function csGuardarBlob(blob, nombre){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+}
+function csBlobDeBase64(b64){
+  const bin = atob(b64); const bytes = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], {type:'application/pdf'});
+}
+window.csDescargarUno = async function(id){
+  const c = CS_LISTA.find(x=>x.id===id);
+  if(!c) return;
+  if(!csAprobo(c.estudiante, c.tipo)){ showToast('Esta persona no aprobó: su certificado no se descarga.'); return; }
+  showToast('Descargando...');
+  try{
+    const r = await csApi('cert_descargar', {id});
+    csGuardarBlob(csBlobDeBase64(r.base64), c.archivo);
+  }catch(e){ showToast('Error al descargar: '+e.message); }
+};
+window.csEliminar = async function(id){
+  const c = CS_LISTA.find(x=>x.id===id);
+  if(!c || !confirm(`¿Eliminar el certificado de ${c.estudiante}? Queda en la papelera de Drive.`)) return;
+  try{ await csApi('cert_eliminar', {id}); showToast('Certificado eliminado.'); await cargarCertificadosSubidos(true); }
+  catch(e){ showToast('Error al eliminar: '+e.message); }
+};
+document.getElementById('cs_btn_zip').addEventListener('click', async ()=>{
+  const tipo = document.getElementById('cs_tipo').value;
+  const lista = CS_LISTA.filter(c=>c.tipo===tipo && csAprobo(c.estudiante, tipo));
+  if(!lista.length){ showToast('No hay certificados de personas aprobadas para descargar.'); return; }
+  const btn = document.getElementById('cs_btn_zip');
+  btn.disabled = true;
+  const zip = new JSZip(); const fallidos = [];
+  for(let i=0;i<lista.length;i++){
+    btn.textContent = `Preparando ${i+1} de ${lista.length}...`;
+    try{
+      const r = await csApi('cert_descargar', {id: lista[i].id});
+      zip.file(lista[i].archivo, r.base64, {base64:true});
+    }catch(e){ fallidos.push(lista[i].estudiante); }
+  }
+  btn.disabled = false; btn.textContent = '📦 Descargar aprobados (ZIP)';
+  const blob = await zip.generateAsync({type:'blob'});
+  const nombreZip = `Certificados - ${CURSO_ACTUAL} - ${csEtiquetaTipo(tipo)}`.replace(/[\\/:*?"<>|#%&]/g,'').replace(/\s+/g,' ').trim() + '.zip';
+  csGuardarBlob(blob, nombreZip);
+  if(fallidos.length) alert(`No se pudieron incluir: ${fallidos.join(', ')}`);
+});
 </script>
 </body>
 </html>
