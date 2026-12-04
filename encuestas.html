@@ -927,12 +927,16 @@ function mcToast(texto, tipo) {
 }
 
 /* ---------- Formulario público ---------- */
+function mcAgotadoHtml() {
+  return '<div class="card centro"><div class="emoji">🎟️</div><h2>¡Cupos agotados!</h2><p class="muted">Se llenaron todos los cupos de esta masterclass. Escríbenos para avisarte de la próxima.</p></div>';
+}
 function mcMetaPublica(ev) {
   const filas = [];
   if (ev.fecha) filas.push(['📅 Fecha', mcFecha(ev.fecha)]);
   if (mcHorario(ev)) filas.push(['🕘 Horario', mcHorario(ev)]);
   if (ev.modalidad) filas.push([mcIcono(ev) + ' Modalidad', ev.modalidad]);
   if (mcConLugar(ev) && ev.lugar) filas.push(['📍 Lugar', ev.lugar]);
+  if (ev.cupos && ev.quedan > 0) filas.push(['🎟️ Cupos', ev.quedan === 1 ? '¡Queda 1 cupo!' : 'Quedan ' + ev.quedan + ' de ' + ev.cupos]);
   if (!filas.length) return '';
   return '<div class="meta">' + filas.map(f => '<div><span>' + f[0] + ':</span> <b>' + esc(f[1]) + '</b></div>').join('') + '</div>';
 }
@@ -951,6 +955,10 @@ async function iniciarFormMasterclass() {
     mcMetaPublica(MC) + '</div>';
   if (!MC.activa) {
     $app.innerHTML = cab + '<div class="card centro"><div class="emoji">🔒</div><h2>El registro para esta masterclass ya está cerrado.</h2></div>';
+    return;
+  }
+  if (MC.cupos && MC.quedan === 0) {
+    $app.innerHTML = cab + mcAgotadoHtml();
     return;
   }
   const cert = !!MC.conCertificado, pago = !!(MC.conCertificado && MC.conPago);
@@ -1057,6 +1065,7 @@ async function enviarMasterclass(cert, pago) {
       break;
     }
     if (!res) throw new Error(ultimoError + ' Espera un minuto y vuelve a tocar "Registrarme"; tus datos siguen escritos.');
+    if (res.agotado) { document.getElementById('mcForm').outerHTML = mcAgotadoHtml(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     if (res.error) throw new Error(res.error);
     document.getElementById('mcForm').outerHTML = '<div class="card centro anim"><div class="emoji">' + (cert ? '🎓' : '✅') + '</div><h2>¡Registro completado!</h2><p class="muted">' +
       (res.duplicado ? 'Ya estabas registrado; actualizamos tus datos. ' : 'Ya tenemos tus datos. ') +
@@ -1099,6 +1108,8 @@ function mcRenderCrear() {
       '<div><label class="lbl" for="cHoraFin">Hora de fin</label><input id="cHoraFin" type="time"></div></div>' +
     '<p class="muted small" style="margin:4px 0 0">El horario aparece en el formulario y en el mensaje de WhatsApp.</p>' +
     '<div id="cLugarWrap" style="display:none"><label class="lbl" for="cLugar">Lugar / dirección</label><input id="cLugar" placeholder="Ej. Ceprocenter, Av. ..., Guayaquil"></div>' +
+    '<label class="lbl" for="cCupos">Cupos</label><input id="cCupos" type="number" min="1" step="1" inputmode="numeric" placeholder="Sin límite">' +
+    '<p class="muted small" style="margin:4px 0 0">Al llenarse, el formulario muestra “Cupos agotados” y no deja registrarse a nadie más. Déjalo vacío para no poner límite.</p>' +
     '<label class="lbl" for="cGrupo">Link del grupo de WhatsApp <span class="muted small">(opcional)</span></label><input id="cGrupo" type="url" placeholder="https://chat.whatsapp.com/...">' +
     '<p class="muted small" style="margin:4px 0 0">Al terminar el registro, la persona verá un botón para unirse a este grupo.</p>' +
     '<label class="mc-check" style="margin-top:16px"><input type="checkbox" id="cCert"><span><b>Entrega certificado</b><br><span class="muted small">El formulario pedirá cómo quieren su nombre en el certificado.</span></span></label>' +
@@ -1106,10 +1117,15 @@ function mcRenderCrear() {
     '<div style="margin-top:16px"><button class="btn full" id="cCrear">Crear y obtener enlace</button></div>' +
     '<div id="cRes"></div></div>';
   let modalidad = 'Virtual';
+  const $cupos = document.getElementById('cCupos');
+  let cuposTocado = false;
+  $cupos.addEventListener('input', () => { cuposTocado = true; });
   const marcarModalidad = v => {
     modalidad = v;
     box.querySelectorAll('#cModalidad .opt').forEach(x => x.classList.toggle('sel', x.dataset.v === v));
     document.getElementById('cLugarWrap').style.display = mcConLugar({ modalidad: v }) ? 'block' : 'none';
+    // Presencial o Híbrido: 25 cupos por defecto (se puede cambiar).
+    if (!cuposTocado) $cupos.value = mcConLugar({ modalidad: v }) ? 25 : '';
   };
   box.querySelectorAll('#cModalidad .opt').forEach(b => b.onclick = () => marcarModalidad(b.dataset.v));
   const $cert = document.getElementById('cCert');
@@ -1127,7 +1143,7 @@ function mcRenderCrear() {
     const btn = document.getElementById('cCrear');
     btn.disabled = true; btn.textContent = 'Creando…'; $res.innerHTML = '';
     const data = { nombre: nombre, fecha: document.getElementById('cFecha').value, grupoWhatsapp: grupo, conCertificado: $cert.checked, conPago: $cert.checked && document.getElementById('cPago').checked,
-      modalidad: modalidad, horaInicio: horaInicio, horaFin: horaFin, lugar: lugar };
+      modalidad: modalidad, horaInicio: horaInicio, horaFin: horaFin, lugar: lugar, cupos: $cupos.value };
     const res = await api({ action: 'crearMasterclass', clave: CLAVE, data: data }).catch(() => ({ error: 'Sin conexión.' }));
     btn.disabled = false; btn.textContent = 'Crear y obtener enlace';
     if (res.error) { $res.innerHTML = '<div class="msg err">' + esc(res.error) + '</div>'; return; }
@@ -1136,7 +1152,7 @@ function mcRenderCrear() {
     mcConectar($res, res.masterclass);
     document.getElementById('cNombre').value = ''; document.getElementById('cFecha').value = ''; document.getElementById('cGrupo').value = '';
     document.getElementById('cHoraIni').value = ''; document.getElementById('cHoraFin').value = ''; document.getElementById('cLugar').value = '';
-    marcarModalidad('Virtual');
+    cuposTocado = false; marcarModalidad('Virtual');
     $cert.checked = false; $cert.onchange();
   };
 }
@@ -1159,6 +1175,7 @@ function mcConectar(cont, ev) {
     if (mcHorario(ev)) datos.push('🕘 ' + mcHorario(ev));
     if (ev.modalidad) datos.push(mcIcono(ev) + ' Modalidad ' + ev.modalidad);
     if (mcConLugar(ev) && ev.lugar) datos.push('📍 ' + ev.lugar);
+    if (ev.cupos) datos.push('🎟️ Solo ' + ev.cupos + ' cupos');
     const texto = '¡Hola! 👋 Regístrate en la masterclass "' + ev.nombre + '"' + (ev.conCertificado ? ' para recibir tu certificado' : '') + '\n' +
       (datos.length ? datos.join('\n') + '\n' : '') + '👉 ' + link + '\n💚 Equipo Ceprocenter';
     window.open('https://wa.me/?text=' + encodeURIComponent(texto), '_blank');
@@ -1179,11 +1196,12 @@ function mcRenderLista() {
           (mcConLugar(ev) && ev.lugar ? '<div class="muted small">📍 ' + esc(ev.lugar) + '</div>' : '') +
         '<div class="chips">' + (ev.activa ? '<span class="chip ok">Registro abierto</span>' : '<span class="chip off">Registro cerrado</span>') +
           '<span class="chip">' + mcIcono(ev) + ' ' + esc(ev.modalidad || 'Virtual') + '</span>' +
+          (ev.cupos ? ((ev.inscritos || 0) >= ev.cupos ? '<span class="chip warn">🎟️ Cupos agotados (' + ev.cupos + ')</span>' : '<span class="chip">🎟️ ' + (ev.inscritos || 0) + ' de ' + ev.cupos + ' cupos</span>') : '') +
           (ev.conCertificado ? '<span class="chip">🎓 Con certificado</span>' : '<span class="chip off">Sin certificado</span>') +
           (ev.conPago ? '<span class="chip warn">💳 Certificado con costo</span>' : '') +
           (mcLinkSeguro(ev.grupoWhatsapp) ? '<span class="chip ok">📲 Grupo de WhatsApp</span>' : '<span class="chip off">Sin grupo de WhatsApp</span>') + '</div></div>' +
         '<div class="doc-nota"><div class="grande">' + (ev.inscritos || 0) + '</div><div class="muted small">registrados</div></div></div>' +
-      mcBotones('<button class="btn sm sec" data-mc="ver">👥 Ver registrados</button><button class="btn sm ghost" data-mc="horario">🕘 Modalidad y horario</button><button class="btn sm ghost" data-mc="grupo">📲 ' + (mcLinkSeguro(ev.grupoWhatsapp) ? 'Cambiar grupo' : 'Agregar grupo') + '</button><button class="btn sm ghost" data-mc="estado">' + (ev.activa ? 'Cerrar registro' : 'Reabrir registro') + '</button>') +
+      mcBotones('<button class="btn sm sec" data-mc="ver">👥 Ver registrados</button><button class="btn sm ghost" data-mc="horario">🕘 Horario y cupos</button><button class="btn sm ghost" data-mc="grupo">📲 ' + (mcLinkSeguro(ev.grupoWhatsapp) ? 'Cambiar grupo' : 'Agregar grupo') + '</button><button class="btn sm ghost" data-mc="estado">' + (ev.activa ? 'Cerrar registro' : 'Reabrir registro') + '</button>') +
       '<div class="mc-editar"></div><div class="mc-inscritos"></div></div>').join('');
 
   box.querySelectorAll('[data-i]').forEach(card => {
@@ -1223,6 +1241,7 @@ function mcEditarHorario(card, ev) {
     '<div class="fila"><div><label class="lbl">Hora de inicio</label><input type="time" data-e="ini" value="' + esc(ev.horaInicio || '') + '"></div>' +
       '<div><label class="lbl">Hora de fin</label><input type="time" data-e="fin" value="' + esc(ev.horaFin || '') + '"></div></div>' +
     '<div data-e="lugarWrap"' + (mcConLugar({ modalidad: modalidad }) ? '' : ' style="display:none"') + '><label class="lbl">Lugar / dirección</label><input data-e="lugar" value="' + esc(ev.lugar || '') + '" placeholder="Ej. Ceprocenter, Av. ..., Guayaquil"></div>' +
+    '<label class="lbl">Cupos</label><input type="number" min="1" step="1" inputmode="numeric" data-e="cupos" placeholder="Sin límite" value="' + (ev.cupos || '') + '">' +
     '<div data-e="msg"></div>' +
     '<div class="acciones"><button class="btn sm" data-e="guardar">Guardar cambios</button><button class="btn sm ghost" data-e="cancelar">Cancelar</button></div></div>';
   const q = k => box.querySelector('[data-e="' + k + '"]');
@@ -1236,7 +1255,7 @@ function mcEditarHorario(card, ev) {
     const ini = q('ini').value, fin = q('fin').value;
     if (fin && !ini) { q('msg').innerHTML = '<div class="msg err">Pon también la hora de inicio.</div>'; return; }
     if (ini && fin && fin <= ini) { q('msg').innerHTML = '<div class="msg err">La hora de fin debe ser después de la hora de inicio.</div>'; return; }
-    const data = { modalidad: modalidad, fecha: q('fecha').value, horaInicio: ini, horaFin: fin, lugar: mcConLugar({ modalidad: modalidad }) ? q('lugar').value.trim() : '' };
+    const data = { modalidad: modalidad, fecha: q('fecha').value, horaInicio: ini, horaFin: fin, lugar: mcConLugar({ modalidad: modalidad }) ? q('lugar').value.trim() : '', cupos: q('cupos').value };
     e.target.disabled = true; e.target.textContent = 'Guardando…';
     const res = await api({ action: 'horarioMasterclass', clave: CLAVE, id: ev.id, data: data }).catch(() => ({ error: 'Sin conexión.' }));
     if (res.error) { q('msg').innerHTML = '<div class="msg err">' + esc(res.error) + '</div>'; e.target.disabled = false; e.target.textContent = 'Guardar cambios'; return; }
