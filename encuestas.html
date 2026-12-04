@@ -952,7 +952,7 @@ function mcMetaPublica(ev) {
   if (mcHorario(ev)) filas.push(['🕘 Horario', mcHorario(ev)]);
   if (ev.modalidad) filas.push([mcIcono(ev) + ' Modalidad', ev.modalidad]);
   if (mcConLugar(ev) && ev.lugar) filas.push(['📍 Lugar', ev.lugar]);
-  if (ev.cupos && ev.quedan > 0) filas.push(['🎟️ Cupos', ev.quedan === 1 ? '¡Queda 1 cupo!' : 'Quedan ' + ev.quedan + ' de ' + ev.cupos]);
+  if (ev.cupos && ev.quedan !== 0) filas.push(['🎟️ Cupos', 'Limitados']);
   if (!filas.length) return '';
   return '<div class="meta">' + filas.map(f => '<div><span>' + f[0] + ':</span> <b>' + esc(f[1]) + '</b></div>').join('') + '</div>';
 }
@@ -1138,7 +1138,7 @@ function mcPaso2(reg) {
         (MC.precioCertificado ? '<p class="mc-precio">Valor del certificado: <b>' + mcPrecio(MC.precioCertificado) + '</b></p>' : '') +
         (MC.datosBancarios ? '<div class="mc-banco"><div class="mc-banco-t">🏦 Datos para tu transferencia o depósito</div><pre id="mBancos">' + esc(MC.datosBancarios) + '</pre>' +
           '<div class="acciones" style="margin-top:10px"><button type="button" class="btn sm sec" id="mCopiarBancos">📋 Copiar datos</button></div></div>' : '') +
-        '<p class="muted small" style="margin:10px 0 0">Tu cupo queda asegurado cuando envías el comprobante.</p>') +
+        '<div class="msg err" style="margin-top:12px">🚨 <b>Los cupos se asignan por orden de pago.</b> Tu cupo queda asegurado solo cuando envías tu comprobante.</div>') +
       '<label class="lbl" for="mMetodo">Método de pago *</label><select id="mMetodo"><option value="">Selecciona una opción</option>' +
         ['Transferencia Bancaria','Depósito','Efectivo','PayPal','Zelle','Binance','Pago Móvil','Western Union/Zoom','Tarjeta de Crédito','Otro'].map(o => '<option>' + o + '</option>').join('') + '</select>' +
       '<div id="mCuentaWrap" style="display:none"><label class="lbl" for="mCuenta">¿A cuál cuenta transferiste/depositaste? *</label><select id="mCuenta"><option value="">Selecciona una opción</option><option>Banco Pichincha</option><option>Banco Guayaquil</option><option>Otra</option></select></div>' +
@@ -1146,7 +1146,6 @@ function mcPaso2(reg) {
       '<label class="lbl" for="mComp">Foto o captura del comprobante *</label><input id="mComp" type="file" accept="image/*,.pdf">' +
       '<div id="mcAviso"></div>' +
       '<div style="margin-top:16px"><button class="btn full" id="mEnviarComp">Enviar comprobante</button></div>' +
-      '<p class="muted small" style="margin:12px 0 0;text-align:center">¿Vas a pagar más tarde? Puedes cerrar esta página. Cuando pagues, abre este mismo enlace y toca <b>“Ya me registré, subir comprobante”</b>.</p>' +
     '</div>';
   window.scrollTo({ top: 0, behavior: 'smooth' });
   const cop = document.getElementById('mCopiarBancos');
